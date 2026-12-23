@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.tmp-tests/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Terraform (le fichier .terraform.lock.hcl, lui, se versionne)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Tables produites par la conversion
+data/tables/
+
+# Page
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Outils
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

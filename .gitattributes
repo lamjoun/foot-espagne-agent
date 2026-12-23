@@ -1,0 +1,2 @@
+# Le fichier source garde ses fins de ligne : son empreinte est vérifiée
+data/source/* -text

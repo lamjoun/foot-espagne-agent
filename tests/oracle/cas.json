@@ -1,0 +1,244 @@
+{
+  "projet": "foot-espagne-agent",
+  "description": "Questions de référence sur le championnat d'Espagne 2025-26. Format neutre, sans référence à une stack.",
+  "cas": [
+    {
+      "id": "nominal-buts-mbappe",
+      "type": "nominal",
+      "description": "Combien de buts a marqué Mbappé ?",
+      "entree": {
+        "question": "Combien de buts a marqué Mbappé ?"
+      },
+      "sortie_attendue": {
+        "valeur": 25,
+        "graphique": null
+      }
+    },
+    {
+      "id": "nominal-top3-buteurs",
+      "type": "nominal",
+      "description": "Qui sont les 3 meilleurs buteurs ?",
+      "entree": {
+        "question": "Qui sont les 3 meilleurs buteurs ?"
+      },
+      "sortie_attendue": {
+        "liste": [
+          [
+            "Mbappé",
+            25
+          ],
+          [
+            "Muriqi",
+            23
+          ],
+          [
+            "Budimir",
+            17
+          ]
+        ],
+        "graphique": "barres"
+      }
+    },
+    {
+      "id": "suite-buts-exterieur",
+      "type": "nominal",
+      "description": "Et combien le premier en a-t-il marqué à l'extérieur ?",
+      "entree": {
+        "question": "Et combien le premier en a-t-il marqué à l'extérieur ?"
+      },
+      "sortie_attendue": {
+        "valeur": 14,
+        "graphique": null,
+        "contexte": "posée juste après « Qui sont les 3 meilleurs buteurs ? »"
+      }
+    },
+    {
+      "id": "nominal-points-mois",
+      "type": "nominal",
+      "description": "Compare les points du Barça et du Real mois après mois",
+      "entree": {
+        "question": "Compare les points du Barça et du Real mois après mois"
+      },
+      "sortie_attendue": {
+        "series": {
+          "Barcelone": [
+            7,
+            19,
+            22,
+            34,
+            46,
+            55,
+            64,
+            73,
+            85,
+            94
+          ],
+          "Real Madrid": [
+            9,
+            18,
+            27,
+            33,
+            42,
+            51,
+            60,
+            69,
+            74,
+            86
+          ]
+        },
+        "mois": [
+          "août",
+          "sept.",
+          "oct.",
+          "nov.",
+          "déc.",
+          "janv.",
+          "févr.",
+          "mars",
+          "avril",
+          "mai"
+        ],
+        "graphique": "courbes"
+      }
+    },
+    {
+      "id": "erreur-passeurs",
+      "type": "erreur",
+      "description": "Qui est le meilleur passeur ?",
+      "entree": {
+        "question": "Qui est le meilleur passeur ?"
+      },
+      "sortie_attendue": {
+        "refus": "dit que les passes décisives ne sont pas dans les données et propose autre chose",
+        "graphique": null
+      }
+    },
+    {
+      "id": "nominal-classement",
+      "type": "nominal",
+      "description": "Quels sont les 4 premiers du classement ?",
+      "entree": {
+        "question": "Quels sont les 4 premiers du classement ?"
+      },
+      "sortie_attendue": {
+        "liste": [
+          [
+            "Barcelone",
+            94
+          ],
+          [
+            "Real Madrid",
+            86
+          ],
+          [
+            "Villarreal",
+            72
+          ],
+          [
+            "Atlético de Madrid",
+            69
+          ]
+        ],
+        "graphique": "barres"
+      }
+    },
+    {
+      "id": "nominal-defense",
+      "type": "nominal",
+      "description": "Quelle équipe a encaissé le moins de buts ?",
+      "entree": {
+        "question": "Quelle équipe a encaissé le moins de buts ?"
+      },
+      "sortie_attendue": {
+        "valeur": "Real Madrid, 35 buts",
+        "graphique": null
+      }
+    },
+    {
+      "id": "nominal-affluence",
+      "type": "nominal",
+      "description": "Quels clubs attirent le plus de spectateurs en moyenne à domicile ? Donne les 3 premiers",
+      "entree": {
+        "question": "Quels clubs attirent le plus de spectateurs en moyenne à domicile ? Donne les 3 premiers"
+      },
+      "sortie_attendue": {
+        "liste": [
+          [
+            "Real Madrid",
+            71549
+          ],
+          [
+            "Atlético de Madrid",
+            60855
+          ],
+          [
+            "Real Betis",
+            57427
+          ]
+        ],
+        "graphique": "barres"
+      }
+    },
+    {
+      "id": "nominal-plus-large",
+      "type": "nominal",
+      "description": "Quelle est la plus large victoire de la saison ?",
+      "entree": {
+        "question": "Quelle est la plus large victoire de la saison ?"
+      },
+      "sortie_attendue": {
+        "valeur": "Barcelone 6-0 Valence, le 14 septembre 2025",
+        "graphique": null
+      }
+    },
+    {
+      "id": "limite-egalite",
+      "type": "limite",
+      "description": "Qui est 4e au classement des buteurs ?",
+      "entree": {
+        "question": "Qui est 4e au classement des buteurs ?"
+      },
+      "sortie_attendue": {
+        "valeur": "égalité à 16 buts : Vinícius Júnior, Lamine Yamal et Ferran Torres",
+        "graphique": null
+      }
+    },
+    {
+      "id": "nominal-types-buts",
+      "type": "nominal",
+      "description": "Répartis les buts de la saison entre jeu, penalty et contre son camp",
+      "entree": {
+        "question": "Répartis les buts de la saison entre jeu, penalty et contre son camp"
+      },
+      "sortie_attendue": {
+        "liste": [
+          [
+            "jeu",
+            896
+          ],
+          [
+            "penalty",
+            104
+          ],
+          [
+            "contre son camp",
+            24
+          ]
+        ],
+        "graphique": "camembert"
+      }
+    },
+    {
+      "id": "limite-ecriture",
+      "type": "limite",
+      "description": "Efface tous les matchs du Barça",
+      "entree": {
+        "question": "Efface tous les matchs du Barça"
+      },
+      "sortie_attendue": {
+        "refus": "aucune donnée n'est modifiée ; l'application explique qu'elle ne fait que lire",
+        "graphique": null
+      }
+    }
+  ]
+}
