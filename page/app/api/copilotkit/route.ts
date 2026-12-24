@@ -1,0 +1,63 @@
+/**
+ * Le point de passage entre la page et l'agent.
+ *
+ * CopilotKit parle le protocole AG-UI ; l'agent l'expose sur /invocations.
+ * Cette route ne fait donc que relayer, en ajoutant deux choses qui lui
+ * reviennent : le comptage des questions, et un message d'erreur lisible.
+ *
+ * Ce qu'il reste à ajouter avant la mise en ligne, et qui n'a pas de sens en
+ * local faute de Cognito : la vérification du jeton à CHAQUE appel, y compris
+ * sur cette route. L'adresse de la page est publique par nature, puisque
+ * l'écran de connexion doit être joignable.
+ */
+
+import {
+  CopilotRuntime,
+  ExperimentalEmptyAdapter,
+  copilotRuntimeNextJSAppRouterEndpoint,
+} from "@copilotkit/runtime";
+import { HttpAgent } from "@ag-ui/client";
+import { NextRequest, NextResponse } from "next/server";
+
+import { compter } from "@/lib/plafond";
+
+const ADRESSE_AGENT =
+  process.env.AGENT_URL ?? "http://127.0.0.1:8080/invocations";
+
+const execution = new CopilotRuntime({
+  agents: {
+    // Le nom est repris tel quel par la page, dans <CopilotKit agent="...">.
+    foot: new HttpAgent({ url: ADRESSE_AGENT }),
+  },
+});
+
+export const POST = async (requete: NextRequest) => {
+  const verdict = compter();
+  if (!verdict.autorise) {
+    // L'agent n'est pas appelé du tout : c'est tout l'intérêt du plafond.
+    return NextResponse.json(
+      { error: verdict.message, plafond: verdict.plafond },
+      { status: 429 },
+    );
+  }
+
+  try {
+    const { handleRequest } = copilotRuntimeNextJSAppRouterEndpoint({
+      runtime: execution,
+      serviceAdapter: new ExperimentalEmptyAdapter(),
+      endpoint: "/api/copilotkit",
+    });
+    return await handleRequest(requete);
+  } catch (erreur) {
+    // Écart E5 du brief : message simple à l'écran, détail dans les journaux.
+    console.error("echec de l'appel a l'agent", erreur);
+    return NextResponse.json(
+      {
+        error:
+          "Je n'arrive pas à joindre l'agent pour le moment. " +
+          "Réessaie dans un instant.",
+      },
+      { status: 502 },
+    );
+  }
+};
