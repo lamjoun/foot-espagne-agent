@@ -1,2 +1,15 @@
 # Le fichier source garde ses fins de ligne : son empreinte est vérifiée
 data/source/* -text
+
+# Le code garde des fins de ligne LF, y compris sur Windows : les images du
+# conteneur sont construites sous Linux, et les tests comparent des fichiers
+# produits de part et d'autre.
+*.py   text eol=lf
+*.ts   text eol=lf
+*.tsx  text eol=lf
+*.json text eol=lf
+*.tf   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.md   text eol=lf
+*.sql  text eol=lf
