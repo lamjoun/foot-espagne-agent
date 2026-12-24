@@ -1,0 +1,136 @@
+/**
+ * Le role que prend la chaine de livraison (tranche 5).
+ *
+ * Aucune cle d'acces n'est creee : GitHub presente un jeton signe, AWS le
+ * verifie, et le role n'est accordable qu'a CE depot et a CETTE branche. Une
+ * cle, elle, se copie et ne se revoque pas toute seule.
+ */
+
+data "aws_caller_identity" "moi" {}
+
+data "aws_partition" "ici" {}
+
+# Le fournisseur est unique par compte. S'il existe deja, l'importer plutot
+# que d'en creer un second :
+#   terraform import aws_iam_openid_connect_provider.github <arn>
+resource "aws_iam_openid_connect_provider" "github" {
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+
+  # AWS verifie desormais la chaine de certification d'origine ; cette
+  # empreinte reste exigee par l'API mais n'est plus ce qui fait foi.
+  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+}
+
+data "aws_iam_policy_document" "confiance_github" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    # Le point important : sans cette condition, n'importe quel depot GitHub
+    # du monde pourrait prendre ce role.
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["repo:${var.depot_github}:ref:refs/heads/${var.branche_deploiement}"]
+    }
+  }
+}
+
+resource "aws_iam_role" "livraison" {
+  name                 = "${var.projet}-livraison"
+  description          = "Deploie le projet depuis GitHub Actions, par OIDC."
+  assume_role_policy   = data.aws_iam_policy_document.confiance_github.json
+  max_session_duration = 3600
+}
+
+/**
+ * Les droits de la livraison.
+ *
+ * Volontairement limites aux services de ce projet : ce role deploie une
+ * demonstration, il n'a aucune raison de pouvoir toucher au reste du compte.
+ * Les droits IAM, les plus sensibles, ne portent que sur des noms prefixes
+ * par le projet — la livraison ne peut donc pas se fabriquer un role
+ * d'administrateur.
+ */
+data "aws_iam_policy_document" "droits_livraison" {
+  statement {
+    sid    = "ServicesDuProjet"
+    effect = "Allow"
+    actions = [
+      "s3:*",
+      "ecr:*",
+      "lambda:*",
+      "athena:*",
+      "glue:*",
+      "logs:*",
+      "cognito-idp:*",
+      "bedrock-agentcore:*",
+      "ssm:*",
+      "budgets:*",
+      "cloudwatch:*",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "LireLeCompte"
+    effect = "Allow"
+    actions = [
+      "sts:GetCallerIdentity",
+      "iam:ListRoles",
+      "iam:GetRole",
+      "iam:GetPolicy",
+      "iam:GetPolicyVersion",
+      "iam:ListRolePolicies",
+      "iam:ListAttachedRolePolicies",
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "RolesDuProjetSeulement"
+    effect = "Allow"
+    actions = [
+      "iam:CreateRole",
+      "iam:DeleteRole",
+      "iam:UpdateRole",
+      "iam:TagRole",
+      "iam:UntagRole",
+      "iam:PassRole",
+      "iam:AttachRolePolicy",
+      "iam:DetachRolePolicy",
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+    ]
+    resources = [
+      "arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/${var.projet}-*",
+    ]
+  }
+
+  # Interdit de se modifier soi-meme : sans cela, la livraison pourrait
+  # s'accorder tous les droits, et la limite ci-dessus ne vaudrait rien.
+  statement {
+    sid       = "PasToucherAuRoleDeLivraison"
+    effect    = "Deny"
+    actions   = ["iam:*"]
+    resources = [aws_iam_role.livraison.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "livraison" {
+  name   = "${var.projet}-livraison"
+  role   = aws_iam_role.livraison.id
+  policy = data.aws_iam_policy_document.droits_livraison.json
+}

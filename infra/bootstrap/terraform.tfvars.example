@@ -1,0 +1,6 @@
+# Copier en « local.auto.tfvars » (ignore par git) et completer.
+# Aucune de ces valeurs n'est dans le depot : une adresse est une donnee
+# personnelle, et le nom du depot n'a pas a etre fige dans le code.
+
+courriel_alerte = "prenom.nom@exemple.fr"
+depot_github    = "compte/foot-espagne-agent"
