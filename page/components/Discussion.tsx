@@ -19,6 +19,8 @@
 import { useCopilotChatInternal } from "@copilotkit/react-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { Moteur } from "@/app/page";
+
 import { Graphique } from "@/components/Graphique";
 import {
   construireSeries,
@@ -56,7 +58,18 @@ const EXEMPLES = [
   "Répartis les buts de la saison entre jeu, penalty et contre son camp",
 ];
 
-export function Discussion() {
+const MOTEURS: { cle: Moteur; libelle: string; detail: string }[] = [
+  { cle: "api", libelle: "API", detail: "DeepSeek, par appel direct" },
+  { cle: "bedrock", libelle: "Bedrock", detail: "Claude, par AWS" },
+];
+
+export function Discussion({
+  moteur,
+  choisirMoteur,
+}: {
+  moteur: Moteur;
+  choisirMoteur: (moteur: Moteur) => void;
+}) {
   const { messages, sendMessage, isLoading } = useCopilotChatInternal();
   const [saisie, setSaisie] = useState("");
   const [panne, setPanne] = useState<string | null>(null);
@@ -131,6 +144,22 @@ export function Discussion() {
           Pose ta question en français. La réponse vient des données de la
           saison, pas de la mémoire du modèle.
         </p>
+
+        <fieldset className="moteurs" disabled={isLoading}>
+          <legend>Modèle</legend>
+          {MOTEURS.map((choix) => (
+            <label key={choix.cle} title={choix.detail}>
+              <input
+                type="radio"
+                name="moteur"
+                value={choix.cle}
+                checked={moteur === choix.cle}
+                onChange={() => choisirMoteur(choix.cle)}
+              />
+              {choix.libelle}
+            </label>
+          ))}
+        </fieldset>
       </header>
 
       <section className="fil">

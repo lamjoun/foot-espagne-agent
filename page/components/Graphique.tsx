@@ -119,7 +119,11 @@ export function Graphique({
  * devient « MBAPPE », « Real Madrid C.F. » reste entier.
  */
 function abregerLibelle(valeur: string): string {
-  const texte = String(valeur ?? "");
+  // Ce qui est entre parenthèses est une précision, pas le nom : « Kylian
+  // Mbappé (Real Madrid C.F.) » doit donner « Mbappé », jamais « C.F. ».
+  const texte = String(valeur ?? "")
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .trim();
   if (texte.length <= 14) return texte;
   const mots = texte.split(/\s+/);
   const dernier = mots[mots.length - 1];

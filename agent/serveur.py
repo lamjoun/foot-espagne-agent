@@ -37,22 +37,73 @@ logging.basicConfig(
 # discussion repart de zero.
 INACTIVITE = int(os.environ.get("DISCUSSION_INACTIVITE", "1200"))
 
+# Les modeles proposes, sous la forme « cle=modele », separes par des
+# virgules. Chacun recoit son propre chemin : /invocations/api,
+# /invocations/bedrock. La page choisit un chemin, jamais un nom de modele :
+# un visiteur ne peut donc pas reclamer un modele que nous n'avons pas
+# declare ici, ni faire grimper la facture en demandant le plus gros.
+MODELES = os.environ.get(
+    "MODELES",
+    "api=deepseek/deepseek-flash,bedrock=bedrock/eu.anthropic.claude-haiku-5-5",
+)
+
+
+def lire_modeles(valeur: str) -> dict[str, str]:
+    """Lit « cle=modele,cle=modele » en refusant les entrees mal formees."""
+    choix: dict[str, str] = {}
+    for morceau in valeur.split(","):
+        morceau = morceau.strip()
+        if not morceau:
+            continue
+        if "=" not in morceau:
+            raise ValueError(
+                f"MODELES : « {morceau} » n'est pas de la forme cle=modele."
+            )
+        cle, modele = (part.strip() for part in morceau.split("=", 1))
+        if not cle.isidentifier() or not modele:
+            raise ValueError(f"MODELES : « {morceau} » est inutilisable.")
+        choix[cle] = modele
+    if not choix:
+        raise ValueError("MODELES : aucun modele declare.")
+    return choix
+
+
 application = FastAPI(
     title="foot-espagne-agent",
     description="Agent de questions sur le championnat d'Espagne 2025-26.",
 )
 
-agent_agui = ADKAgent(
-    adk_agent=construire_agent(),
-    app_name=APPLICATION,
-    user_id="utilisateur",
-    session_timeout_seconds=INACTIVITE,
-    # La page tient un fil de discussion ; on s'en sert comme identifiant de
-    # session, pour que la memoire suive le fil et rien d'autre.
-    use_thread_id_as_session_id=True,
-)
 
-add_adk_fastapi_endpoint(application, agent_agui, path="/invocations")
+def _monter(modele: str | None, chemin: str) -> None:
+    add_adk_fastapi_endpoint(
+        application,
+        ADKAgent(
+            adk_agent=construire_agent(modele),
+            app_name=APPLICATION,
+            user_id="utilisateur",
+            session_timeout_seconds=INACTIVITE,
+            # La page tient un fil de discussion ; on s'en sert comme
+            # identifiant de session, pour que la memoire suive le fil et
+            # rien d'autre.
+            use_thread_id_as_session_id=True,
+        ),
+        path=chemin,
+    )
+
+
+CHOIX = lire_modeles(MODELES)
+for _cle, _modele in CHOIX.items():
+    _monter(_modele, f"/invocations/{_cle}")
+
+# Le chemin nu reste servi : c'est celui qu'AgentCore appelle, et il suit la
+# variable MODELE comme avant.
+_monter(None, "/invocations")
+
+
+@application.get("/modeles")
+def modeles() -> dict[str, str]:
+    """Les modeles proposes, pour que la page sache quoi afficher."""
+    return CHOIX
 
 
 @application.get("/ping")

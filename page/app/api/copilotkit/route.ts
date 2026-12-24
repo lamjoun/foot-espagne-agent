@@ -24,11 +24,25 @@ import { compter } from "@/lib/plafond";
 const ADRESSE_AGENT =
   process.env.AGENT_URL ?? "http://127.0.0.1:8080/invocations";
 
+/**
+ * Les modèles proposés à l'écran. Chacun a son chemin côté agent, et c'est
+ * le chemin que la page choisit — jamais un nom de modèle. La liste est donc
+ * fermée : un visiteur ne peut pas réclamer un modèle que nous n'avons pas
+ * déclaré, ni faire grimper la facture en demandant le plus gros.
+ */
+const MODELES = (process.env.MODELES_PAGE ?? "api,bedrock")
+  .split(",")
+  .map((cle) => cle.trim())
+  .filter((cle) => /^[a-z0-9_]+$/i.test(cle));
+
 const execution = new CopilotRuntime({
-  agents: {
-    // Le nom est repris tel quel par la page, dans <CopilotKit agent="...">.
-    foot: new HttpAgent({ url: ADRESSE_AGENT }),
-  },
+  agents: Object.fromEntries(
+    MODELES.map((cle) => [
+      // Le nom est repris tel quel par la page, dans <CopilotKit agent="...">.
+      cle,
+      new HttpAgent({ url: `${ADRESSE_AGENT}/${cle}` }),
+    ]),
+  ),
 });
 
 /**

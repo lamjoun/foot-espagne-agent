@@ -10,6 +10,9 @@
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
+    // Les tests tournent sous node --experimental-strip-types, qui exige
+    // l'extension dans l'import. Sans ceci, tsc refuse « ./reponse.ts ».
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",

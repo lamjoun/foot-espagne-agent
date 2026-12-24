@@ -79,35 +79,48 @@ const nombre = (valeur: string): number => {
 /**
  * Transforme un tableau SQL en séries traçables.
  *
- * Deux formes sont reconnues :
- *   2 colonnes (libellé, valeur)          -> une série
- *   3 colonnes (série, abscisse, valeur)  -> une série par valeur distincte
- *                                            de la première colonne
+ * La valeur est toujours la dernière colonne. Ce qui précède décrit la ligne.
+ *
+ * Reste à savoir si la première colonne nomme une série ou un libellé. On ne
+ * peut pas en juger sur le nombre de colonnes : « joueur, club, buts » et
+ * « club, mois, points » en ont trois, et ne se tracent pas du tout pareil.
+ * Le critère est donc **la répétition** : une colonne qui nomme des séries se
+ * répète forcément, puisqu'une série a plusieurs points. Une colonne dont
+ * toutes les valeurs sont distinctes est un libellé.
+ *
+ * C'est ce qui manquait : « les 3 meilleurs buteurs » renvoyait joueur, club
+ * et buts, et donnait trois séries d'un point — soit une seule barre à
+ * l'écran, étiquetée avec la fin du nom du club.
  */
 export function construireSeries(tableau: Tableau | null): Serie[] {
   if (!tableau || tableau.lignes.length === 0) return [];
   const largeur = tableau.colonnes.length;
+  if (largeur < 2) return [];
 
-  if (largeur === 2) {
-    return [
-      {
-        nom: tableau.colonnes[1],
-        points: tableau.lignes.map((l) => ({ x: l[0], y: nombre(l[1]) })),
-      },
-    ];
-  }
+  const valeur = largeur - 1;
 
   if (largeur >= 3) {
-    const par: Map<string, { x: string; y: number }[]> = new Map();
-    for (const ligne of tableau.lignes) {
-      const cle = ligne[0];
-      if (!par.has(cle)) par.set(cle, []);
-      par.get(cle)!.push({ x: abreger(ligne[1]), y: nombre(ligne[2]) });
+    const distinctes = new Set(tableau.lignes.map((l) => l[0])).size;
+    if (distinctes < tableau.lignes.length) {
+      const par = new Map<string, { x: string; y: number }[]>();
+      for (const ligne of tableau.lignes) {
+        const cle = ligne[0];
+        if (!par.has(cle)) par.set(cle, []);
+        par.get(cle)!.push({ x: abreger(ligne[1]), y: nombre(ligne[valeur]) });
+      }
+      return [...par.entries()].map(([nom, points]) => ({ nom, points }));
     }
-    return [...par.entries()].map(([nom, points]) => ({ nom, points }));
   }
 
-  return [];
+  return [
+    {
+      nom: tableau.colonnes[valeur],
+      points: tableau.lignes.map((l) => ({
+        x: abreger(l[0]),
+        y: nombre(l[valeur]),
+      })),
+    },
+  ];
 }
 
 /** « 2025-08-01 00:00:00 » devient « août 2025 » : plus lisible sur un axe. */
