@@ -71,10 +71,44 @@ export function Discussion() {
     bas.current?.scrollIntoView({ behavior: "smooth" });
   }, [tours.length, isLoading]);
 
+  /**
+   * Quand l'agent est injoignable ou refuse la question, la bibliothèque
+   * cliente écrit l'erreur dans la console et s'arrête là : `sendMessage` se
+   * termine normalement et le provider ne prévient pas (son `onError` est
+   * réservé aux clients munis d'une clé CopilotKit). La page resterait donc
+   * muette, avec la question affichée et aucune réponse — le pire des cas
+   * pour l'utilisateur.
+   *
+   * On s'en tient donc à ce qui est observable : un tour qui se termine sans
+   * une ligne de réponse est une panne.
+   */
+  const dernier = tours[tours.length - 1];
+  const travailEnCours = useRef(false);
+  useEffect(() => {
+    if (isLoading) {
+      travailEnCours.current = true;
+      return;
+    }
+    if (!travailEnCours.current) return;
+    travailEnCours.current = false;
+    if (dernier && !dernier.texte) setPanne(PANNE);
+  }, [isLoading, dernier]);
+
   async function envoyer(question: string) {
     if (!question.trim() || isLoading) return;
     setSaisie("");
     setPanne(null);
+
+    // Le relais refuse la question au-delà du plafond, mais la bibliothèque
+    // cliente avale ce refus sans rien dire : le fil resterait muet. On
+    // demande donc l'état avant d'envoyer. La vraie barrière reste le
+    // serveur ; ceci ne sert qu'à expliquer.
+    const refus = await plafondAtteint();
+    if (refus) {
+      setPanne(refus);
+      return;
+    }
+
     try {
       await sendMessage({
         id: crypto.randomUUID(),
@@ -85,9 +119,7 @@ export function Discussion() {
       // Le détail part dans la console du navigateur et dans les journaux du
       // serveur ; l'utilisateur, lui, voit une phrase.
       console.error(erreur);
-      setPanne(
-        "Je n'arrive pas à répondre pour le moment. Réessaie dans un instant.",
-      );
+      setPanne(PANNE);
     }
   }
 
@@ -153,6 +185,31 @@ export function Discussion() {
       </form>
     </main>
   );
+}
+
+const PANNE =
+  "Je n'arrive pas à répondre pour le moment. Réessaie dans un instant.";
+
+/**
+ * Renvoie la phrase à afficher si le plafond du jour est atteint, sinon rien.
+ * Le plafond n'est pas une panne : autant le nommer, sinon l'utilisateur
+ * réessaie en vain.
+ */
+async function plafondAtteint(): Promise<string | null> {
+  try {
+    const reponse = await fetch("/api/plafond");
+    if (!reponse.ok) return null;
+    const verdict = await reponse.json();
+    if (verdict?.autorise === false) {
+      return (
+        `Le nombre de questions pour aujourd'hui est atteint ` +
+        `(${verdict.plafond}). Reviens demain.`
+      );
+    }
+  } catch {
+    // Route injoignable : on laisse l'envoi tenter sa chance.
+  }
+  return null;
 }
 
 /** Écart E7 : la requête utilisée doit être consultable. */

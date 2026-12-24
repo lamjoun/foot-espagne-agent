@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * L''enveloppe CopilotKit. Elle pointe vers la route interne, qui relaie vers
- * l''agent : la page ne connaît jamais l''adresse de l''agent elle-même.
+ * L'enveloppe CopilotKit. Elle pointe vers la route interne, qui relaie vers
+ * l'agent : la page ne connaît jamais l'adresse de l'agent elle-même.
  */
 
 import { CopilotKit } from "@copilotkit/react-core";

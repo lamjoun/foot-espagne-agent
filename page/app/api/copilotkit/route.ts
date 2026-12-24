@@ -31,8 +31,28 @@ const execution = new CopilotRuntime({
   },
 });
 
+/**
+ * Chaque chargement de page émet plusieurs appels à cette route qui ne sont
+ * pas des questions : `info` pour l'inventaire des agents, `agent/connect`
+ * pour ouvrir le fil. Les compter viderait le plafond sans qu'une seule
+ * question soit posée. Seul `agent/run` fait travailler le modèle, donc seul
+ * `agent/run` est décompté — constaté sur les appels réels de la page.
+ */
+async function estUneQuestion(requete: NextRequest): Promise<boolean> {
+  try {
+    const corps = await requete.clone().json();
+    return corps?.method === "agent/run";
+  } catch {
+    // Corps illisible : ce n'est de toute façon pas une question valable.
+    return false;
+  }
+}
+
 export const POST = async (requete: NextRequest) => {
-  const verdict = compter();
+  const verdict = (await estUneQuestion(requete))
+    ? compter()
+    : { autorise: true, utilisees: 0, plafond: 0 };
+
   if (!verdict.autorise) {
     // L'agent n'est pas appelé du tout : c'est tout l'intérêt du plafond.
     return NextResponse.json(
