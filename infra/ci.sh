@@ -108,14 +108,21 @@ creer() {
   image_agent="${registre}/${NOM}:${version}"
   image_page="${registre}/${NOM}-page:${version}"
 
-  # Le registre de l'agent vient du socle (déjà créé).
+  # Les deux images se construisent EN PARALLELE. Elles ne dependent pas
+  # l'une de l'autre, et l'envoi vers ECR est long : en serie, elles
+  # coutaient 2 min 30 sur un deploiement de 13 min 30 (mesure du
+  # 25/12/2026). La seule contrainte est que le registre de la page existe
+  # avant l'envoi : il se cree pendant que l'image agent part.
+  aws ecr get-login-password | docker login --username AWS --password-stdin "$registre"
+
+  pid_agent=""
   if image_dans_ecr "$NOM" "$version"; then
     titre "L'image agent $version est déjà dans ECR"
   else
-    titre "Construire et envoyer l'image agent $version (ARM64)"
-    aws ecr get-login-password | docker login --username AWS --password-stdin "$registre"
+    titre "Construire et envoyer l'image agent $version (ARM64), en parallèle"
     docker buildx build --platform linux/arm64 --provenance=false \
-      -t "$image_agent" --push .
+      -t "$image_agent" --push . &
+    pid_agent=$!
   fi
 
   # Le registre de la page appartient à la pile applicative : il part avec
@@ -128,14 +135,30 @@ creer() {
     terraform -chdir=infra/demo show -json registre.tfplan | python -m scripts.controler_plan
     terraform -chdir=infra/demo apply -no-color -lock-timeout=60s registre.tfplan
   fi
+
+  pid_page=""
   if image_dans_ecr "${NOM}-page" "$version"; then
     titre "L'image page $version est déjà dans ECR"
   else
-    titre "Construire et envoyer l'image page $version (ARM64)"
-    aws ecr get-login-password | docker login --username AWS --password-stdin "$registre"
+    titre "Construire et envoyer l'image page $version (ARM64), en parallèle"
     docker buildx build --platform linux/arm64 --provenance=false \
-      -f page/Dockerfile -t "$image_page" --push page
+      -f page/Dockerfile -t "$image_page" --push page &
+    pid_page=$!
   fi
+
+  # Attendre les deux, et echouer si l'une des deux a echoue : sans ce
+  # controle, un envoi rate passerait inapercu et Terraform deploierait une
+  # image absente.
+  for nom_pid in "agent:$pid_agent" "page:$pid_page"; do
+    quoi="${nom_pid%%:*}"
+    pid="${nom_pid##*:}"
+    [ -z "$pid" ] && continue
+    if ! wait "$pid"; then
+      echo "Arret : la construction de l'image $quoi a echoue." >&2
+      exit 1
+    fi
+    titre "Image $quoi $version envoyée"
+  done
 
   titre "Préparer les changements"
   terraform -chdir=infra/demo plan -no-color -lock-timeout=60s \
@@ -188,7 +211,12 @@ supprimer() {
   while IFS= read -r parametre; do
     [ -n "$parametre" ] || continue
     aws ssm delete-parameter --name "$parametre" >/dev/null 2>&1 || true
-  done < <(aws ssm describe_parameters \
+  # « describe-parameters », avec un tiret : avec le tiret bas de Python, la
+  # CLI repond « Found invalid choice » et, la commande etant la source d'une
+  # boucle, l'erreur termine tout le script. Constate le 25/12/2026 : la
+  # suppression avait pourtant reussi (27 ressources detruites), mais le
+  # bouton s'affichait en echec et les parametres SSM restaient.
+  done < <(aws ssm describe-parameters \
     --parameter-filters '[{"Key":"Name","Option":"BeginsWith","Values":["/foot-espagne"]}]' \
     --query 'Parameters[].Name' --output text | tr '\t' '\n')
 

@@ -223,9 +223,22 @@ resource "aws_bedrockagentcore_agent_runtime" "agent" {
   depends_on = [aws_iam_role_policy.agent]
 }
 
-resource "aws_bedrockagentcore_agent_runtime_endpoint" "agent" {
-  name                  = "foot_espagne_agent"
-  agent_runtime_id      = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_id
-  agent_runtime_version = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_version
-  description           = "Point d'entree public de la page vers l'agent."
+# Pas de point d'entree a nous : la page passe par DEFAULT.
+#
+# AgentCore cree lui-meme un point d'entree « DEFAULT » qui suit toujours la
+# derniere version du runtime, et qu'on ne peut ni creer, ni modifier, ni
+# supprimer. Nous en avions declare un second, epinglant la version - ce qui
+# obligeait AWS a le republier a chaque image. Mesure du 25/12/2026 sur un
+# deploiement de 13 min 30 : le runtime mettait 3 min 39, puis le point
+# d'entree 3 min 37 **de plus**, pour aboutir exactement a ce que DEFAULT
+# faisait tout seul. Soit 27 % du temps total, en pure attente.
+#
+# Ce qu'on perd : la maitrise explicite de la version qui sert le trafic.
+# Pour une demonstration a une seule version vivante, ca ne coute rien. Le
+# jour ou il faudrait deux versions en parallele (une de recette, une en
+# service), il faudra revenir a un point d'entree nomme - c'est d'ailleurs
+# l'usage prevu par AWS pour la production.
+locals {
+  # DEFAULT n'etant pas une ressource, son ARN se construit a la main.
+  point_entree_defaut = "${aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn}/runtime-endpoint/DEFAULT"
 }

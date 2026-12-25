@@ -491,7 +491,9 @@ def test_attendre_agentcore_ready() -> None:
             return {"agentRuntimes": [{"agentRuntimeName": "foot_espagne_agent", "agentRuntimeId": "id-1", "status": "CREATING" if self.tours == 0 else "READY"}]}
 
         def list_agent_runtime_endpoints(self, **params):  # noqa: ANN003, ANN202
-            return {"runtimeEndpoints": [{"name": "foot_espagne_agent", "status": "READY"}]}
+            # DEFAULT : le point d'entree cree par AgentCore, le seul que le
+            # projet utilise depuis le 25/12/2026 (voir infra/demo/agent.tf).
+            return {"runtimeEndpoints": [{"name": "DEFAULT", "status": "READY"}]}
 
     controleur = Controleur()
 

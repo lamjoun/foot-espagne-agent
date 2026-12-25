@@ -37,7 +37,9 @@ REGION = "eu-west-3"
 BASE_GLUE = "foot_espagne_agent"
 GROUPE_ATHENA = "foot-espagne-agent"
 RUNTIME = "foot_espagne_agent"
-POINT_ENTREE = "foot_espagne_agent"
+# Le point d'entree cree par AgentCore lui-meme, qui suit la derniere
+# version du runtime. Nous n'en declarons plus d'autre : voir agent.tf.
+POINT_ENTREE = "DEFAULT"
 
 RACINE = Path(__file__).resolve().parents[1]
 TABLES_JSON = RACINE / "infra" / "demo" / "tables.json"

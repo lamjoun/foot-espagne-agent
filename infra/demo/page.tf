@@ -59,7 +59,7 @@ resource "aws_iam_role_policy" "page" {
         Action = ["bedrock-agentcore:InvokeAgentRuntime"]
         Resource = [
           aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn,
-          aws_bedrockagentcore_agent_runtime_endpoint.agent.agent_runtime_endpoint_arn,
+          local.point_entree_defaut,
         ]
       },
       {
@@ -115,8 +115,10 @@ resource "aws_lambda_function" "page" {
       # La page ne connait que l'ARN du runtime et le nom du point d'entree ;
       # le modele choisi a l'ecran voyage dans un en-tete (request header
       # allowlist cote AgentCore), jamais dans l'URL.
-      AGENTCORE_ARN              = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
-      AGENTCORE_QUALIFIER        = aws_bedrockagentcore_agent_runtime_endpoint.agent.name
+      AGENTCORE_ARN = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
+      # DEFAULT suit toujours la derniere version du runtime : aucun point
+      # d'entree a nous, donc aucune republication a attendre (voir agent.tf).
+      AGENTCORE_QUALIFIER        = "DEFAULT"
       AGENTCORE_AUTH             = var.avec_cognito ? "jeton" : "sigv4"
       MOTEUR                     = "athena"
       MODELES_PAGE               = "api,bedrock"

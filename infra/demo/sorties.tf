@@ -10,7 +10,7 @@ output "arn_agent" {
 
 output "point_entree_agent" {
   description = "L'ARN du point d'entree du runtime appele par la page."
-  value       = aws_bedrockagentcore_agent_runtime_endpoint.agent.agent_runtime_endpoint_arn
+  value       = local.point_entree_defaut
 }
 
 output "bucket_donnees" {
