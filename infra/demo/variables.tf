@@ -13,6 +13,17 @@ variable "avec_cognito" {
   default     = false
 }
 
+variable "modeles_indisponibles" {
+  description = <<-TEXTE
+    Les modeles qu'on sait hors service, sous la forme « cle:raison »
+    (plusieurs separes par une barre verticale). La page l'annonce et
+    n'appelle pas l'agent : un message de panne passagere ferait attendre
+    pour rien. Vider cette variable le jour ou Bedrock repond.
+  TEXTE
+  type        = string
+  default     = "bedrock:Bedrock n'est pas disponible : l'accès aux modèles n'est pas encore activé sur ce compte AWS (demande en cours chez AWS). Choisis « API » pour poser ta question."
+}
+
 variable "modele_bedrock" {
   description = "Chemin LiteLLM du modele Bedrock propose en repli du modele API."
   type        = string

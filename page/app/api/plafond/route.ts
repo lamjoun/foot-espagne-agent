@@ -14,7 +14,7 @@
 
 import { NextResponse } from "next/server";
 
-import { libelleMoteur } from "@/lib/etat";
+import { libelleMoteur, lireIndisponibles } from "@/lib/etat";
 import { etat } from "@/lib/plafond";
 
 // L'état change à chaque question : jamais de réponse mise en cache.
@@ -24,4 +24,7 @@ export const GET = async () =>
   NextResponse.json({
     ...(await etat()),
     moteur: libelleMoteur(process.env.MOTEUR),
+    // Les modeles qu'on sait hors service, avec leur raison : la page le dit
+    // plutot que de laisser croire a une panne passagere.
+    indisponibles: lireIndisponibles(process.env.MODELES_INDISPONIBLES),
   });

@@ -114,6 +114,7 @@ resource "aws_lambda_function" "page" {
       AGENTCORE_AUTH             = var.avec_cognito ? "jeton" : "sigv4"
       MOTEUR                     = "athena"
       MODELES_PAGE               = "api,bedrock"
+      MODELES_INDISPONIBLES      = var.modeles_indisponibles
       PLAFOND_QUESTIONS_PAR_JOUR = "50"
       BUCKET_COMPTEUR            = aws_s3_bucket.donnees.id
       SSM_PREFIXE                = local.prefixe_ssm

@@ -9,7 +9,33 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { formaterCompteur, libelleMoteur, lireEtat } from "./etat.ts";
+import {
+  formaterCompteur,
+  libelleMoteur,
+  lireEtat,
+  lireIndisponibles,
+} from "./etat.ts";
+
+describe("lireIndisponibles", () => {
+  it("lit une liste cle:raison separee par des barres", () => {
+    assert.deepEqual(
+      lireIndisponibles("bedrock:Acces non active|autre:En panne"),
+      { bedrock: "Acces non active", autre: "En panne" },
+    );
+  });
+
+  it("garde la raison entiere, deux-points compris", () => {
+    assert.deepEqual(lireIndisponibles("bedrock:Erreur 002 : refus du compte"), {
+      bedrock: "Erreur 002 : refus du compte",
+    });
+  });
+
+  it("ignore le vide et les morceaux incomplets", () => {
+    assert.deepEqual(lireIndisponibles(undefined), {});
+    assert.deepEqual(lireIndisponibles(""), {});
+    assert.deepEqual(lireIndisponibles("bedrock|:raison|bedrock:  "), {});
+  });
+});
 
 describe("libelleMoteur", () => {
   it("nomme Athena quand le serveur l'indique", () => {
@@ -28,8 +54,26 @@ describe("lireEtat", () => {
   it("lit la réponse de /api/plafond et calcule les questions restantes", () => {
     assert.deepEqual(
       lireEtat({ autorise: true, utilisees: 12, plafond: 50, moteur: "Athena" }),
-      { utilisees: 12, plafond: 50, restantes: 38, moteur: "Athena" },
+      {
+        utilisees: 12,
+        plafond: 50,
+        restantes: 38,
+        moteur: "Athena",
+        indisponibles: {},
+      },
     );
+  });
+
+  it("rapporte les modeles hors service annonces par le serveur", () => {
+    const etat = lireEtat({
+      utilisees: 0,
+      plafond: 50,
+      moteur: "Athena",
+      indisponibles: { bedrock: "Acces pas encore active.", vide: "  " },
+    });
+    assert.deepEqual(etat?.indisponibles, {
+      bedrock: "Acces pas encore active.",
+    });
   });
 
   it("ne descend pas sous zéro", () => {

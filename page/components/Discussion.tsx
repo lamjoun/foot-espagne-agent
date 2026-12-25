@@ -143,8 +143,19 @@ export function Discussion({
     saisieRef.current?.focus();
   }, [isLoading, dernier, rafraichir]);
 
+  // Un modele declare hors service par la configuration : on dit pourquoi,
+  // au lieu de laisser l'appel echouer sur un message de panne passagere.
+  const raisonIndisponible = etat?.indisponibles?.[moteur] ?? null;
+
   async function envoyer(question: string) {
     if (!question.trim() || isLoading) return;
+
+    if (raisonIndisponible) {
+      // La question tapee reste dans le champ : rien n'a ete consomme.
+      setPanne(raisonIndisponible);
+      saisieRef.current?.focus();
+      return;
+    }
 
     // Le relais refuse la question au-delà du plafond, mais la bibliothèque
     // cliente avale ce refus sans rien dire : le fil resterait muet. On
@@ -202,19 +213,28 @@ export function Discussion({
         <div className="reglages">
           <fieldset className="moteurs" disabled={isLoading}>
             <legend>Modèle</legend>
-            {MOTEURS.map((choix) => (
-              <label key={choix.cle} title={choix.detail}>
-                <input
-                  type="radio"
-                  name="moteur"
-                  value={choix.cle}
-                  checked={moteur === choix.cle}
-                  onChange={() => choisirMoteur(choix.cle)}
-                />
-                {choix.libelle}
-                <span className="moteur-detail">{choix.detail}</span>
-              </label>
-            ))}
+            {MOTEURS.map((choix) => {
+              const horsService = etat?.indisponibles?.[choix.cle] ?? null;
+              return (
+                <label
+                  key={choix.cle}
+                  title={horsService ?? choix.detail}
+                  className={horsService ? "moteur-hors-service" : undefined}
+                >
+                  <input
+                    type="radio"
+                    name="moteur"
+                    value={choix.cle}
+                    checked={moteur === choix.cle}
+                    onChange={() => choisirMoteur(choix.cle)}
+                  />
+                  {choix.libelle}
+                  <span className="moteur-detail">
+                    {horsService ? "indisponible" : choix.detail}
+                  </span>
+                </label>
+              );
+            })}
           </fieldset>
 
           {etat && (
@@ -225,6 +245,12 @@ export function Discussion({
             </p>
           )}
         </div>
+
+        {raisonIndisponible && (
+          <p className="indisponible" role="status">
+            {raisonIndisponible}
+          </p>
+        )}
 
         <p className="note">
           Recharger la page ou changer de modèle repart d&apos;une discussion
