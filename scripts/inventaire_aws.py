@@ -362,7 +362,15 @@ def collecter(
                 True,
             )
 
-    # --- Etiquette projet : ce que les scans ci-dessus auraient rate
+    # --- Etiquette projet : ce que les scans ci-dessus auraient rate.
+    #
+    # Attention : cet index est tenu a jour de facon differee. Apres une
+    # suppression, il continue d'annoncer des ressources qui n'existent plus
+    # - un pool Cognito detruit depuis plusieurs minutes y figurait encore,
+    # et faisait echouer la suppression a tort (25/12/2026). Chaque reponse
+    # est donc confirmee par un appel direct au service quand on sait le
+    # faire ; dans le doute, on garde la ressource, le garde-fou reste du
+    # cote severe.
     etiquetage = client("resourcegroupstaggingapi")
     for ressource in _pages(
         lambda **k: etiquetage.get_resources(
@@ -376,12 +384,53 @@ def collecter(
         cle = cle_depuis_arn(arn)
         if cle is not None and cle in entrees:
             continue
+        if not existe_vraiment(arn, client):
+            continue
         ajouter(
             f"etiquette:{arn}",
             "ressource etiquetee projet=foot-espagne-agent, non reconnue par son nom",
         )
 
     return sorted(entrees.values(), key=lambda e: e.cle)
+
+
+def existe_vraiment(arn: str, client: Callable[..., Any]) -> bool:
+    """La ressource annoncee par l'index existe-t-elle encore ?
+
+    Rend True des qu'il y a le moindre doute : une erreur de droits, un
+    service qu'on ne sait pas interroger, un ARN d'une autre forme. Seul un
+    « n'existe pas » explicite fait disparaitre une ligne de l'inventaire.
+    C'est volontairement asymetrique - mieux vaut signaler une ressource
+    deja partie que taire une ressource oubliee, qui coute.
+    """
+    morceaux = arn.split(":")
+    if len(morceaux) < 6:
+        return True
+    service, ressource = morceaux[2], morceaux[5]
+
+    try:
+        if service == "cognito-idp" and ressource.startswith("userpool/"):
+            client("cognito-idp").describe_user_pool(
+                UserPoolId=ressource.split("/", 1)[1]
+            )
+            return True
+        if service == "lambda" and ressource.startswith("function"):
+            client("lambda").get_function(FunctionName=arn)
+            return True
+        if service == "s3":
+            client("s3").head_bucket(Bucket=ressource)
+            return True
+    except Exception as erreur:  # noqa: BLE001 - voir la regle ci-dessus
+        nom = type(erreur).__name__
+        absent = (
+            "NotFound" in nom
+            or "NoSuchEntity" in nom
+            or "404" in str(erreur)
+            or "does not exist" in str(erreur)
+        )
+        return not absent
+
+    return True
 
 
 def regions_actives(client: Callable[..., Any]) -> list[str]:
