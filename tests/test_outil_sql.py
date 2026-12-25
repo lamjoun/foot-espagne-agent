@@ -1,4 +1,4 @@
-"""Tests de l'outil SQL. Aucune base, aucun reseau : seule la verification.
+﻿"""Tests de l'outil SQL. Aucune base, aucun reseau : seule la verification.
 
 L'ecart E4 du brief demande que l'agent ne puisse pas modifier les donnees.
 Sur AWS c'est le role qui l'interdit ; ici on verifie la ceinture, celle qui
@@ -8,6 +8,7 @@ permet d'expliquer le refus a l'utilisateur au lieu de lui montrer une erreur.
 from __future__ import annotations
 
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,44 @@ def test_une_attente_sans_fin_est_interrompue():
 
     with pytest.raises(RuntimeError, match="n'a pas fini"):
         _attendre_athena(client, "id-3", attendre=lambda _: None, essais=3, delai=1.0)
+
+
+def test_athena_resert_un_resultat_deja_calcule(monkeypatch):
+    """Athena coute 2,5 s par requete : la meme question doit pouvoir
+    resservir un resultat recent plutot que de tout recalculer."""
+    import agent.outil_sql as outil
+
+    appels = {}
+
+    class _Client:
+        def start_query_execution(self, **params):
+            appels.update(params)
+            return {"QueryExecutionId": "id-1"}
+
+        def get_query_execution(self, **_):
+            return {"QueryExecution": {"Status": {"State": "SUCCEEDED"}}}
+
+        def get_paginator(self, _nom):
+            resultats = {
+                "ResultSet": {
+                    "ResultSetMetadata": {"ColumnInfo": [{"Name": "n", "Type": "bigint"}]},
+                    "Rows": [
+                        {"Data": [{"VarCharValue": "n"}]},
+                        {"Data": [{"VarCharValue": "380"}]},
+                    ],
+                }
+            }
+            return type("P", (), {"paginate": staticmethod(lambda **_k: iter([resultats]))})()
+
+    monkeypatch.setenv("ATHENA_BASE", "foot_espagne_agent")
+    monkeypatch.setenv("ATHENA_GROUPE_TRAVAIL", "foot-espagne-agent")
+    # boto3 est importe dans la fonction : on remplace le module lui-meme.
+    faux_boto3 = types.ModuleType("boto3")
+    faux_boto3.client = lambda *_a, **_k: _Client()  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "boto3", faux_boto3)
+
+    outil._executer_athena("SELECT count(*) AS n FROM matchs")
+
+    reutilisation = appels["ResultReuseConfiguration"]["ResultReuseByAgeConfiguration"]
+    assert reutilisation["Enabled"] is True
+    assert reutilisation["MaxAgeInMinutes"] == outil.REUTILISATION_MINUTES

@@ -484,11 +484,15 @@ def verifier_page(url_page: str, s3: Any, seau: str, nombre_attendu: int) -> Non
         f"{texte.strip()[:160]}"
     )
 
+    # Au moins une question de plus, et non exactement une : le compteur est
+    # partage: quelqu'un peut poser une question pendant la verification, et
+    # un deploiement ne doit pas echouer pour ca (constate le 25/12/2026,
+    # 8 -> 11 pendant une mesure de performance menee en parallele).
     apres = lire_plafond(url_page)
-    if apres["utilisees"] != avant["utilisees"] + 1:
+    if apres["utilisees"] < avant["utilisees"] + 1:
         raise EchecVerification(
-            f"le compteur aurait du passer de {avant['utilisees']} a "
-            f"{avant['utilisees'] + 1}, il vaut {apres['utilisees']}"
+            f"le compteur aurait du monter d'au moins un depuis "
+            f"{avant['utilisees']}, il vaut {apres['utilisees']}"
         )
     # L'objet du jour existe dans le seau sous compteur/ (ecrit par compter()).
     trouves = s3.list_objects_v2(Bucket=seau, Prefix="compteur/").get("Contents", [])

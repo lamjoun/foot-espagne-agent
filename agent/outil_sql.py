@@ -49,6 +49,11 @@ DEBUTS_PERMIS = ("select", "with", "table", "values")
 
 LIMITE_LIGNES = 200
 
+# Duree pendant laquelle Athena peut resservir un resultat deja calcule.
+# Une heure : la saison ne bouge pas, et une demonstration rejoue les memes
+# questions. Mettre 0 reviendrait a recalculer a chaque fois.
+REUTILISATION_MINUTES = 60
+
 
 class RequeteRefusee(Exception):
     """La requete n'est pas une lecture, ou elle est mal formee."""
@@ -205,6 +210,17 @@ def _executer_athena(sql: str) -> Resultat:
         QueryString=sql,
         QueryExecutionContext={"Database": base},
         WorkGroup=groupe,
+        # Athena met environ 2,5 s a repondre, quelle que soit la requete :
+        # c'est un moteur distribue sur des fichiers, pas une base. Quand la
+        # meme requete revient dans l'heure, on sert le resultat deja calcule
+        # - quelques centaines de millisecondes, et rien a payer. Les donnees
+        # de la saison ne changent pas : le resultat ne peut pas vieillir.
+        ResultReuseConfiguration={
+            "ResultReuseByAgeConfiguration": {
+                "Enabled": True,
+                "MaxAgeInMinutes": REUTILISATION_MINUTES,
+            }
+        },
     )
     identifiant = demarrage["QueryExecutionId"]
 
