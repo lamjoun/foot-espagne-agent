@@ -44,6 +44,32 @@ installer_python() {
   python -m pip install --quiet --disable-pip-version-check ".[dev]"
 }
 
+# La cle du modele doit etre dans le coffre AVANT de construire quoi que ce
+# soit. Une suppression efface ces deux parametres - c'est voulu, un secret
+# n'a rien a faire sur un compte cense etre vide - et la creation suivante
+# les retrouve donc absents. L'agent, lui, les lit a son demarrage : sans
+# eux le runtime AgentCore meurt sur un ParameterNotFound, apres six
+# minutes de construction d'images, et le message ne dit pas ce qui manque
+# (constate le 26/12/2026). Mieux vaut refuser en dix secondes.
+verifier_parametres() {
+  titre "Verifier que la cle du modele est dans le coffre"
+  local manquants=""
+  local nom
+  for nom in cle-api modele-api; do
+    if ! aws ssm get-parameter --name "/foot-espagne/${nom}" \
+      --query 'Parameter.Name' --output text >/dev/null 2>&1; then
+      manquants="${manquants} /foot-espagne/${nom}"
+    fi
+  done
+  if [ -n "$manquants" ]; then
+    echo "ARRET : parametre(s) absent(s) du coffre :${manquants}"
+    echo "Une suppression les efface. Reposez-les depuis le poste, puis relancez :"
+    echo "  powershell -ExecutionPolicy Bypass -File docs\\scripts\\reposer-parametres.ps1"
+    exit 1
+  fi
+  echo "  Coffre : cle-api et modele-api presents"
+}
+
 ouvrir_etat() {
   COMPTE=$(aws sts get-caller-identity --query Account --output text)
   # Le seau d'état porte un suffixe aléatoire (unicité mondiale des noms S3) :
@@ -104,6 +130,7 @@ creer() {
   preparer_tables
   installer_terraform
   ouvrir_etat
+  verifier_parametres
   registre="${COMPTE}.dkr.ecr.${AWS_REGION}.amazonaws.com"
   image_agent="${registre}/${NOM}:${version}"
   image_page="${registre}/${NOM}-page:${version}"
