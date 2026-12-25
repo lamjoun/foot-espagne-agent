@@ -26,12 +26,14 @@ Deux mécanismes distincts, selon qui appelle :
 
 | Appelant | Réglage AWS | Comment il prouve son identité |
 |---|---|---|
-| **Navigateur** d'un visiteur (la page) | URL de Lambda en `AuthType = NONE`, plus une autorisation `lambda:InvokeFunctionUrl` pour `*` | rien, aujourd'hui — voir ci-dessous |
+| **Navigateur** d'un visiteur (la page) | URL de Lambda en `AuthType = NONE`, plus une autorisation `lambda:InvokeFunctionUrl` pour `*` | **un compte Cognito** : la page vérifie le jeton à chaque appel ([infra/COGNITO.md](infra/COGNITO.md)) |
 | **Client local** (script, `curl`, Postman) sur une API privée | `AuthType = AWS_IAM`, **sans** autorisation ouverte | il **signe** l'appel en SigV4 avec les identifiants de la session AWS du poste |
 
 Un navigateur n'a pas d'identifiants AWS et ne sait pas signer : `AWS_IAM` est donc impossible dès qu'une Lambda sert la page elle-même. L'ouverture est **délibérée, nommée et temporaire** — la ressource Terraform s'appelle `url-publique-page` (`infra/demo/page.tf`) et son commentaire dit à quelle condition elle sera retirée.
 
-Ce qui borne le risque en attendant : un **plafond de 50 questions par jour**, une **concurrence Lambda limitée**, une **alerte de budget**, et des données de championnat publiques. La phase suivante ajoute **Cognito** : l'`AuthType` restera `NONE` — Cognito authentifie l'utilisateur de l'application, pas l'appelant AWS — mais la page refusera toute question sans session valide.
+Ce qui borne le risque : un **plafond de 50 questions par jour**, une **concurrence Lambda limitée**, une **alerte de budget**, et des données de championnat publiques.
+
+**Depuis le 25/12/2026, la page demande une connexion.** L'`AuthType` reste `NONE` — Cognito authentifie l'utilisateur de l'application, pas l'appelant AWS — mais la page vérifie le jeton elle-même à chaque appel, et AgentCore le vérifie à son tour. L'inscription libre est fermée : les comptes sont créés par l'administrateur. **Tout le détail, et ce qu'il reste à faire à la main, est dans [infra/COGNITO.md](infra/COGNITO.md).**
 
 Pour lire ce qu'AWS applique réellement, plutôt que ce que le code déclare :
 
@@ -64,6 +66,7 @@ flowchart LR
 | `data/source/` | le fichier source de la saison |
 | `tests/` | les tests ; `tests/oracle/cas.json` contient les 12 questions de référence et leurs réponses |
 | `infra/bootstrap/`, `infra/demo/` | Terraform : le socle (état, registre, livraison, alerte de budget) et l'application |
+| `infra/COGNITO.md` | la connexion des utilisateurs : ce que Terraform crée, ce qui reste manuel, ce qui disparaît à la suppression |
 | `scripts/` | contrôle des plans Terraform, inventaire AWS en lecture seule, vérification après déploiement |
 | `.github/workflows/` | tests sans AWS et boutons « Créer et tester », « Supprimer », « Inventaire » |
 
