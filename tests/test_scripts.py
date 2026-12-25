@@ -314,6 +314,44 @@ def test_executer_athena_attend_le_resultat() -> None:
     assert appels == [2.0, 2.0]
 
 
+class _FauxGlue:
+    """Un client Glue de la forme exacte de l'API.
+
+    La forme compte ici plus que le contenu : les colonnes d'une table Glue
+    sont sous StorageDescriptor, et non a la racine. Un double qui les
+    placerait a la racine validerait un script faux.
+    """
+
+    def __init__(self, colonnes: list[str]) -> None:
+        self.colonnes = colonnes
+
+    def get_table(self, DatabaseName: str, Name: str):  # noqa: N803, ANN202, ARG002
+        return {
+            "Table": {
+                "Name": Name,
+                "StorageDescriptor": {
+                    "Columns": [{"Name": c, "Type": "string"} for c in self.colonnes],
+                },
+            }
+        }
+
+
+def test_colonnes_glue_lues_sous_storage_descriptor() -> None:
+    """Cas vecu le 25/12/2026 : des colonnes bien creees, lues au mauvais endroit.
+
+    Le script lisait `table.get("Columns", [])`, qui rendait une liste vide
+    sans rien signaler. Le deploiement paraissait fautif alors qu'il etait
+    correct : les neuf colonnes de `matchs` etaient bien dans le catalogue.
+    Une valeur par defaut avait transforme une cle fausse en reponse vide.
+    """
+    tables = {"matchs": {"colonnes": [["match_id", "string"], ["date", "date"]]}}
+
+    verifier_aws.verifier_tables_glue(_FauxGlue(["match_id", "date"]), tables)
+
+    with pytest.raises(verifier_aws.EchecVerification, match="colonnes de matchs"):
+        verifier_aws.verifier_tables_glue(_FauxGlue(["match_id"]), tables)
+
+
 def test_tous_pagine_les_listes_agentcore() -> None:
     def liste(**params):  # noqa: ANN003, ANN202
         if "nextToken" not in params:

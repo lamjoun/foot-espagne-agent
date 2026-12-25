@@ -212,7 +212,14 @@ def verifier_tables_glue(glue: Any, tables: dict[str, Any]) -> None:
         except Exception as erreur:  # noqa: BLE001
             raise EchecVerification(f"table Glue {BASE_GLUE}.{nom} absente : {erreur}") from erreur
         attendues = [colonne[0] for colonne in specification["colonnes"]]
-        obtenues = [colonne["Name"] for colonne in table.get("Columns", [])]
+        # Les colonnes sont sous StorageDescriptor, pas a la racine de la
+        # table. Elles etaient lues par table.get("Columns", []), qui rendait
+        # une liste vide sans rien signaler : le defaut ressemblait alors a
+        # une table mal creee, alors que l'infrastructure etait correcte.
+        # D'ou l'acces direct, qui echoue franchement si la forme change.
+        obtenues = [
+            colonne["Name"] for colonne in table["StorageDescriptor"]["Columns"]
+        ]
         if obtenues != attendues:
             raise EchecVerification(
                 f"colonnes de {nom} : {obtenues} au lieu de {attendues}"

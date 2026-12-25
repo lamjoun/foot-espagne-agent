@@ -60,12 +60,30 @@ function magasinS3(nom: string): Magasin {
   const adresse = (cle: string) =>
     `https://${nom}.s3.${REGION}.amazonaws.com/${cle}`;
 
+  /** Le code HTTP seul ne dit rien ; S3 explique le refus dans son corps.
+   *
+   *  Constaté le 25/12/2026 : un « HTTP 501 » sans autre indication a coûté
+   *  plusieurs essais de diagnostic, alors que la réponse de S3 nomme la
+   *  cause. Le corps est tronqué : il tient en quelques lignes de XML, et
+   *  l'erreur part dans les journaux, pas vers le navigateur. */
+  async function echec(quoi: string, reponse: Response): Promise<Error> {
+    let detail = "";
+    try {
+      detail = (await reponse.text()).replace(/\s+/g, " ").trim().slice(0, 300);
+    } catch {
+      detail = "(corps illisible)";
+    }
+    return new Error(
+      `${quoi} impossible (HTTP ${reponse.status}) : ${detail || "sans corps"}`,
+    );
+  }
+
   return {
     async lire(cle) {
       const reponse = await client.fetch(adresse(cle));
       if (reponse.status === 404) return { utilisees: 0, etag: null };
       if (!reponse.ok) {
-        throw new Error(`lecture du compteur impossible (HTTP ${reponse.status})`);
+        throw await echec("lecture du compteur", reponse);
       }
       const corps = (await reponse.json()) as { utilisees?: unknown };
       const nombre = Number(corps?.utilisees);
@@ -94,7 +112,7 @@ function magasinS3(nom: string): Magasin {
       });
       if (reponse.status === 412) return false;
       if (!reponse.ok) {
-        throw new Error(`écriture du compteur impossible (HTTP ${reponse.status})`);
+        throw await echec("écriture du compteur", reponse);
       }
       return true;
     },
