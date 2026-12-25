@@ -77,6 +77,15 @@ resource "aws_iam_role_policy" "agent" {
           "arn:${local.partition}:logs:${local.region}:${local.compte}:log-group:/aws/bedrock-agentcore/runtimes/*:*",
         ]
       },
+      # La cle est un SecureString chiffre par la cle geree aws/ssm. Sa
+      # politique de cle autorise deja les principaux du compte via SSM :
+      # aucun droit kms:Decrypt supplementaire n'est necessaire, et une
+      # politique IAM ne peut pas designer cette cle par son alias.
+      #
+      # Ce commentaire tenait dans un objet vide, que jsonencode rendait par
+      # « {} » : IAM refuse alors toute la politique, avec un laconique
+      # « Syntax errors in policy ». Ni terraform validate ni les tests
+      # simules ne le voient, puisque le HCL, lui, est correct.
       {
         Sid    = "LireLesSecretsSSM"
         Effect = "Allow"
@@ -85,12 +94,6 @@ resource "aws_iam_role_policy" "agent" {
           "arn:${local.partition}:ssm:${local.region}:${local.compte}:parameter${local.prefixe_ssm}/cle-api",
           "arn:${local.partition}:ssm:${local.region}:${local.compte}:parameter${local.prefixe_ssm}/modele-api",
         ]
-      },
-      {
-        # La cle est un SecureString chiffre par la cle geree aws/ssm. Sa
-        # politique de cle autorise deja les principaux du compte via SSM :
-        # aucun droit kms:Decrypt supplementaire n'est necessaire, et une
-        # politique IAM ne peut pas designer cette cle par son alias.
       },
       {
         Sid    = "LancerLesRequetesAthena"
