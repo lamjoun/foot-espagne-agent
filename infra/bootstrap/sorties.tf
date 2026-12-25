@@ -8,6 +8,19 @@ output "registre_agent" {
   value       = aws_ecr_repository.agent.repository_url
 }
 
+output "identite_approuvee" {
+  description = <<-TEXTE
+    La seule identite GitHub qui puisse prendre le role de livraison. A
+    comparer avec ce que GitHub emet reellement :
+
+      gh api repos/<compte>/<depot>/actions/oidc/customization/sub
+
+    Un ecart entre les deux est la cause la plus frequente d'un refus
+    sts:AssumeRoleWithWebIdentity.
+  TEXTE
+  value       = "repo:${local.identite_depot}:ref:refs/heads/${var.branche_deploiement}"
+}
+
 output "role_livraison" {
   description = "Le role a declarer dans GitHub Actions."
   value       = aws_iam_role.livraison.arn

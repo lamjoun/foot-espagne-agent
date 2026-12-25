@@ -22,6 +22,11 @@ resource "aws_iam_openid_connect_provider" "github" {
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 }
 
+locals {
+  # Laissee vide, l'identite immuable n'existe pas : « compte/depot » suffit.
+  identite_depot = var.identite_depot_github != "" ? var.identite_depot_github : var.depot_github
+}
+
 data "aws_iam_policy_document" "confiance_github" {
   statement {
     effect  = "Allow"
@@ -40,10 +45,17 @@ data "aws_iam_policy_document" "confiance_github" {
 
     # Le point important : sans cette condition, n'importe quel depot GitHub
     # du monde pourrait prendre ce role.
+    #
+    # L'identite n'est pas devinee : GitHub emet un sujet immuable, qui porte
+    # les numeros internes du compte et du depot, et lui seul fait foi. On le
+    # lit par l'API (variables.tf le dit) ; a defaut, « compte/depot » sert
+    # de repli pour les depots qui n'ont pas cette forme.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.depot_github}:ref:refs/heads/${var.branche_deploiement}"]
+      values = [
+        "repo:${local.identite_depot}:ref:refs/heads/${var.branche_deploiement}"
+      ]
     }
   }
 }

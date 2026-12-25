@@ -15,6 +15,9 @@ mock_provider "aws" {
 variables {
   courriel_alerte = "alerte@example.com"
   depot_github    = "lamjoun/foot-espagne-agent"
+  # Explicitement vide : un « local.auto.tfvars » present sur le poste est
+  # charge par les tests aussi, et imposerait sinon sa propre valeur.
+  identite_depot_github = ""
 }
 
 run "socle" {
@@ -39,5 +42,27 @@ run "socle" {
   assert {
     condition     = aws_iam_openid_connect_provider.github.url == "https://token.actions.githubusercontent.com" && length(aws_iam_openid_connect_provider.github.client_id_list) == 1 && aws_iam_role.livraison.name == "foot-espagne-livraison"
     error_message = "Le role de livraison et son fournisseur OIDC sont attendus."
+  }
+  assert {
+    condition     = output.identite_approuvee == "repo:lamjoun/foot-espagne-agent:ref:refs/heads/main"
+    error_message = "Sans identite immuable, « compte/depot » doit servir de repli."
+  }
+}
+
+# GitHub emet un sujet immuable, avec les numeros internes du compte et du
+# depot. Le role doit approuver cette forme-la, sinon la livraison echoue sur
+# sts:AssumeRoleWithWebIdentity alors que tout parait correctement cree.
+run "identite_immuable" {
+  command = plan
+
+  variables {
+    courriel_alerte       = "alerte@example.com"
+    depot_github          = "lamjoun/foot-espagne-agent"
+    identite_depot_github = "lamjoun@93473696/foot-espagne-agent@1508968774"
+  }
+
+  assert {
+    condition     = output.identite_approuvee == "repo:lamjoun@93473696/foot-espagne-agent@1508968774:ref:refs/heads/main"
+    error_message = "L'identite immuable doit l'emporter sur « compte/depot »."
   }
 }
