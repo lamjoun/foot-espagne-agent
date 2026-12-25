@@ -33,6 +33,28 @@ def _objets_vides(texte: str) -> list[int]:
     return vides
 
 
+def test_la_livraison_peut_relire_ce_qu_elle_ecrit() -> None:
+    """Terraform relit chaque ressource apres l'avoir creee.
+
+    Cas vecu le 25/12/2026 : la politique du role de l'agent a bien ete
+    ecrite, puis la creation a echoue sur un refus de `iam:GetRolePolicy`.
+    Un droit d'ecriture sans son droit de lecture ne casse donc rien a
+    l'ecriture : il casse la verification qui suit, ce qui est plus
+    deroutant encore.
+    """
+    texte = (INFRA / "bootstrap" / "livraison.tf").read_text(encoding="utf-8")
+    manquants = [
+        f"iam:{ecrire} sans iam:{lire}"
+        for ecrire, lire in (
+            ("PutRolePolicy", "GetRolePolicy"),
+            ("CreateRole", "GetRole"),
+            ("AttachRolePolicy", "ListAttachedRolePolicies"),
+        )
+        if f'"iam:{ecrire}"' in texte and f'"iam:{lire}"' not in texte
+    ]
+    assert not manquants, f"droits d'ecriture sans lecture : {manquants}"
+
+
 def test_aucun_objet_vide_dans_les_politiques() -> None:
     """Un commentaire seul dans un objet devient « {} » apres jsonencode.
 

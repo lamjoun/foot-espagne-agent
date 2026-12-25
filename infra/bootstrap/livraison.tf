@@ -129,6 +129,10 @@ data "aws_iam_policy_document" "droits_livraison" {
       "iam:DetachRolePolicy",
       "iam:PutRolePolicy",
       "iam:DeleteRolePolicy",
+      # Ecrire une politique ne suffit pas : Terraform la relit pour
+      # s'assurer qu'elle a bien ete prise en compte. Sans ce droit, la
+      # creation echoue APRES avoir reussi, sur un refus de lecture.
+      "iam:GetRolePolicy",
     ]
     resources = [
       "arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/${var.projet}-*",
