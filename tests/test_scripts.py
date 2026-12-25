@@ -284,6 +284,14 @@ def test_ressources_statiques_lit_les_chemins_next_une_seule_fois() -> None:
     ]
 
 
+def test_ressources_statiques_ignore_les_chemins_echappes() -> None:
+    # Le JSON embarque dans la page ecrit \"/_next/...\" : sans precaution,
+    # le chemin recolte finissait par une barre inverse, et le serveur
+    # repondait 400 - un faux defaut.
+    html = r'<script>self.__next_f.push("\"/_next/static/chunks/a.js\"")</script>'
+    assert verifier_aws.ressources_statiques(html) == ["/_next/static/chunks/a.js"]
+
+
 def test_chargement_navigateur_echoue_sur_un_429(monkeypatch: pytest.MonkeyPatch) -> None:
     # Le defaut du 25/12/2026 : le HTML passe, les fichiers statiques non.
     html = '<script src="/_next/static/chunks/a.js"></script><script src="/_next/static/chunks/b.js"></script>'

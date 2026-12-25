@@ -389,10 +389,17 @@ def poser_question(url_page: str, question: str, timeout: float = 180.0) -> str:
         raise EchecVerification(f"{adresse} : {type(erreur).__name__} {erreur}") from erreur
 
 
+# Un navigateur ouvre environ six demandes simultanees par serveur.
+PARALLELISME_NAVIGATEUR = 6
+
+
 def ressources_statiques(html: str, limite: int = 30) -> list[str]:
     """Les fichiers /_next/... cites par la page, dans l'ordre d'apparition."""
     vues: list[str] = []
-    for chemin in re.findall(r'["\(](/_next/[^"\')\s]+)', html):
+    # La page embarque aussi du JSON echappe : sans exclure la barre inverse,
+    # on recoltait des chemins finissant par « \ », que le serveur refuse
+    # en 400 - un faux defaut qui masquerait le vrai.
+    for chemin in re.findall(r'["\(](/_next/[^"\')\s\\]+)', html):
         if chemin not in vues:
             vues.append(chemin)
         if len(vues) >= limite:
@@ -427,7 +434,10 @@ def verifier_chargement_navigateur(url_page: str, html: str) -> None:
         except Exception as erreur:  # noqa: BLE001
             return chemin, 0, f"{type(erreur).__name__} {erreur}"
 
-    with ThreadPoolExecutor(max_workers=len(chemins)) as grappe:
+    # Six demandes de front : ce que fait un navigateur par serveur, et non
+    # les trente d'un coup - une rafale plus brutale que la realite ferait
+    # echouer un deploiement parfaitement utilisable.
+    with ThreadPoolExecutor(max_workers=PARALLELISME_NAVIGATEUR) as grappe:
         resultats = list(grappe.map(charger, chemins))
 
     fautifs = [(c, code, motif) for c, code, motif in resultats if code != 200]
