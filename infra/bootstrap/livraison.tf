@@ -139,6 +139,24 @@ data "aws_iam_policy_document" "droits_livraison" {
     ]
   }
 
+  # La premiere utilisation d'AgentCore sur un compte cree un « role lie au
+  # service », qu'AWS gere lui-meme. Sans ce droit, la creation du runtime
+  # echoue sur « Failed creating service linked role », sans dire lequel.
+  # La condition limite ce pouvoir au seul service AgentCore : il ne permet
+  # pas de fabriquer le role lie d'un autre service.
+  statement {
+    sid       = "RoleLieAuServiceAgentCore"
+    effect    = "Allow"
+    actions   = ["iam:CreateServiceLinkedRole"]
+    resources = ["arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/aws-service-role/bedrock-agentcore.amazonaws.com/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:AWSServiceName"
+      values   = ["bedrock-agentcore.amazonaws.com"]
+    }
+  }
+
   # Interdit de se modifier soi-meme : sans cela, la livraison pourrait
   # s'accorder tous les droits, et la limite ci-dessus ne vaudrait rien.
   statement {
