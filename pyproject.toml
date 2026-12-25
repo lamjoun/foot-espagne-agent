@@ -32,9 +32,12 @@ dev = [
     # l'explication a chaque fois.
     "botocore[crt]==1.45.8",
 ]
+# La page d'exploitation tourne sur le poste et n'est jamais deployee : sa
+# dependance reste a part, pour ne pas alourdir l'agent ni le conteneur.
+exploitation = ["streamlit==1.52.1"]
 
 [tool.setuptools.packages.find]
-include = ["agent*", "donnees*", "scripts*", "tests*"]
+include = ["agent*", "donnees*", "exploitation*", "scripts*", "tests*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
