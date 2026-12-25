@@ -94,6 +94,14 @@ data "aws_iam_policy_document" "droits_livraison" {
       "cloudwatch:*",
       # Inventaire des ressources taguees projet = foot-espagne-agent.
       "tag:GetResources",
+      # Se nommer aupres d'ECR Public, d'ou vient l'adaptateur Lambda de la
+      # page. Un tirage anonyme est plafonne a 500 Mo par jour : six
+      # deploiements dans la soiree ont suffi a le depasser, et la
+      # construction echouait sur un 429 « Data limit exceeded »
+      # (26/12/2026). Authentifie, le plafond passe a 5 To. Ces deux droits
+      # ne donnent acces qu'a des images publiques, en lecture.
+      "ecr-public:GetAuthorizationToken",
+      "sts:GetServiceBearerToken",
     ]
     resources = ["*"]
   }

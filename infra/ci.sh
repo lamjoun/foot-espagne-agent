@@ -142,6 +142,17 @@ creer() {
   # avant l'envoi : il se cree pendant que l'image agent part.
   aws ecr get-login-password | docker login --username AWS --password-stdin "$registre"
 
+  # Se nommer aussi aupres d'ECR Public, d'ou vient l'adaptateur Lambda de
+  # la page. Anonyme, le tirage est plafonne a 500 Mo par jour, et six
+  # deploiements dans une soiree l'ont depasse : « 429 Too Many Requests -
+  # Data limit exceeded » (26/12/2026). Authentifie, le plafond est de 5 To.
+  # ECR Public ne s'authentifie qu'en us-east-1, quelle que soit la region
+  # ou l'on travaille. Un echec ici n'arrete pas le deploiement : le tirage
+  # anonyme peut tres bien suffire, et mieux vaut essayer de construire.
+  aws ecr-public get-login-password --region us-east-1 \
+    | docker login --username AWS --password-stdin public.ecr.aws \
+    || echo "Avertissement : ECR Public non authentifie, tirage anonyme (500 Mo/jour)."
+
   pid_agent=""
   if image_dans_ecr "$NOM" "$version"; then
     titre "L'image agent $version est déjà dans ECR"
