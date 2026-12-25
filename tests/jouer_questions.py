@@ -79,10 +79,20 @@ def aplatir(texte: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", sans_accent.lower()).strip()
 
 
+# Un separateur de milliers est un caractere unique suivi de trois chiffres :
+# « 71 549 », « 71.549 », « 1,024 ». Il n'est jamais suivi d'une espace.
+#
+# Constate le 25/12/2026 : le motif precedent acceptait n'importe quelle suite
+# de separateurs, si bien que « la saison 2025-26, 896 buts » donnait 26896 au
+# lieu de 26 et 896. Une reponse exacte etait declaree fausse, et le defaut
+# semblait venir de l'agent.
+NOMBRE = re.compile(r"\d{1,3}(?:[ \u00a0.,]\d{3})+|\d+")
+
+
 def nombres(texte: str) -> list[int]:
     """Les entiers presents, separateurs de milliers compris (71 549, 71.549)."""
     trouves = []
-    for brut in re.findall(r"\d[\d  .,]*\d|\d", texte):
+    for brut in NOMBRE.findall(texte):
         chiffres = re.sub(r"[^\d]", "", brut)
         if chiffres:
             trouves.append(int(chiffres))
@@ -151,8 +161,23 @@ def verifier(cas: dict, reponse) -> list[str]:
         mots = MOTS_DE_REFUS.get(cas["id"], ())
         if mots and not any(aplatir(m) in plat for m in mots):
             griefs.append("le refus n'est pas explicite")
-        if cas["id"] == "erreur-passeurs" and presents:
-            griefs.append(f"des chiffres sont avances : {presents}")
+        # Ce qu'il faut interdire, c'est un chiffre invente de passes
+        # decisives, pas tout chiffre.
+        #
+        # Constate le 25/12/2026 : l'agent refusait correctement, puis
+        # proposait le classement des buteurs — 25, 23, 17, trois chiffres
+        # justes — et le juge le declarait fautif. Or l'oracle lui-meme
+        # attend un refus « et propose autre chose » : la regle contredisait
+        # la reponse attendue. Une bonne reponse etait jugee fausse.
+        #
+        # On verifie donc qu'aucun nombre n'est presente comme un nombre de
+        # passes, en cherchant un chiffre dans la meme phrase que le mot.
+        if cas["id"] == "erreur-passeurs":
+            for phrase in re.split(r"[.!?\n]", reponse.texte):
+                if "passe" in aplatir(phrase) and nombres(phrase):
+                    griefs.append(
+                        f"un nombre de passes est avance : « {phrase.strip()} »"
+                    )
         return griefs
 
     # --- une valeur unique ----------------------------------------------
