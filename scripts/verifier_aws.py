@@ -28,6 +28,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -388,6 +389,58 @@ def poser_question(url_page: str, question: str, timeout: float = 180.0) -> str:
         raise EchecVerification(f"{adresse} : {type(erreur).__name__} {erreur}") from erreur
 
 
+def ressources_statiques(html: str, limite: int = 30) -> list[str]:
+    """Les fichiers /_next/... cites par la page, dans l'ordre d'apparition."""
+    vues: list[str] = []
+    for chemin in re.findall(r'["\(](/_next/[^"\')\s]+)', html):
+        if chemin not in vues:
+            vues.append(chemin)
+        if len(vues) >= limite:
+            break
+    return vues
+
+
+def verifier_chargement_navigateur(url_page: str, html: str) -> None:
+    """Charge les fichiers statiques en parallele, comme le ferait un navigateur.
+
+    Defaut constate le 25/12/2026 : la Lambda de la page sert aussi les
+    morceaux de JavaScript de Next, une invocation chacun. Avec une
+    concurrence reservee trop basse, le HTML arrivait bien - donc tous les
+    controles passaient - mais le navigateur recevait des « 429 Too Many
+    Requests » et la page restait inerte. Une verification qui demande ses
+    fichiers un par un ne voit jamais ce defaut : il faut les demander
+    ensemble.
+    """
+    chemins = ressources_statiques(html)
+    if not chemins:
+        raise EchecVerification("la page ne cite aucun fichier /_next/ : HTML inattendu.")
+
+    base = url_page.rstrip("/")
+
+    def charger(chemin: str) -> tuple[str, int, str]:
+        try:
+            with urllib.request.urlopen(base + chemin, timeout=30) as reponse:
+                reponse.read()
+                return chemin, reponse.status, ""
+        except urllib.error.HTTPError as erreur:
+            return chemin, erreur.code, erreur.reason or ""
+        except Exception as erreur:  # noqa: BLE001
+            return chemin, 0, f"{type(erreur).__name__} {erreur}"
+
+    with ThreadPoolExecutor(max_workers=len(chemins)) as grappe:
+        resultats = list(grappe.map(charger, chemins))
+
+    fautifs = [(c, code, motif) for c, code, motif in resultats if code != 200]
+    if fautifs:
+        detail = ", ".join(f"{c} -> {code} {motif}".strip() for c, code, motif in fautifs[:5])
+        raise EchecVerification(
+            f"{len(fautifs)} fichier(s) statique(s) sur {len(chemins)} ne se chargent pas "
+            f"en parallele : {detail}. Un 429 signale une concurrence reservee trop basse "
+            f"(var.concurrence_page)."
+        )
+    print(f"  Page : {len(chemins)} fichiers statiques charges en parallele, sans refus")
+
+
 def verifier_page(url_page: str, s3: Any, seau: str, nombre_attendu: int) -> None:
     """La page repond, l'agent derriere AgentCore repond juste, le compteur bouge."""
     avant = lire_plafond(url_page)
@@ -400,6 +453,8 @@ def verifier_page(url_page: str, s3: Any, seau: str, nombre_attendu: int) -> Non
         raise EchecVerification(f"la page / repond sans HTML ({type_contenu!r}).")
     if len(html) < 500:
         raise EchecVerification("la page / rend un HTML suspicieusement court.")
+
+    verifier_chargement_navigateur(url_page, html)
 
     question = next(
         entree["entree"]["question"]

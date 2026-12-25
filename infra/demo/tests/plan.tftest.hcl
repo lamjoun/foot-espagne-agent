@@ -30,8 +30,10 @@ run "phase1_sans_cognito" {
     error_message = "La page doit etre joignable sans Cognito en phase 1, en reponse streamee."
   }
   assert {
-    condition     = aws_lambda_function.page.reserved_concurrent_executions == 2
-    error_message = "La page doit etre limitee a deux executions simultanees."
+    # Bornee, mais assez haut pour servir les fichiers statiques de Next :
+    # a 2, un seul visiteur recevait des 429 (constate le 25/12/2026).
+    condition     = aws_lambda_function.page.reserved_concurrent_executions == 10
+    error_message = "La page doit garder une concurrence reservee bornee, mais superieure a 2."
   }
   assert {
     condition     = length(aws_cognito_user_pool.page) == 0 && length(aws_ssm_parameter.cognito) == 0

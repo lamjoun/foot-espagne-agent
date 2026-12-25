@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -268,6 +269,65 @@ def test_collecter_autres_regions_signale_l_inattendu_et_tait_le_global() -> Non
     # Le budget global, deja inventorie, ne ressort pas une seconde fois.
     assert [e.cle for e in entrees] == [f"etiquette:{egare}"]
     assert "eu-west-1" in entrees[0].description
+
+
+def test_ressources_statiques_lit_les_chemins_next_une_seule_fois() -> None:
+    html = (
+        '<script src="/_next/static/chunks/a.js"></script>'
+        '<link rel="preload" href="/_next/static/css/b.css"/>'
+        '<script>self.__next_f.push("/_next/static/chunks/a.js")</script>'
+        '<img src="/images/logo.png"/>'
+    )
+    assert verifier_aws.ressources_statiques(html) == [
+        "/_next/static/chunks/a.js",
+        "/_next/static/css/b.css",
+    ]
+
+
+def test_chargement_navigateur_echoue_sur_un_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Le defaut du 25/12/2026 : le HTML passe, les fichiers statiques non.
+    html = '<script src="/_next/static/chunks/a.js"></script><script src="/_next/static/chunks/b.js"></script>'
+
+    def faux_urlopen(adresse, timeout=0):  # noqa: ANN001, ANN202, ARG001
+        if adresse.endswith("b.js"):
+            raise urllib.error.HTTPError(adresse, 429, "Too Many Requests", {}, None)
+
+        class Reponse:
+            status = 200
+
+            def read(self):  # noqa: ANN202
+                return b"x"
+
+            def __enter__(self):  # noqa: ANN204
+                return self
+
+            def __exit__(self, *_):  # noqa: ANN002, ANN204
+                return False
+
+        return Reponse()
+
+    monkeypatch.setattr(verifier_aws.urllib.request, "urlopen", faux_urlopen)
+    with pytest.raises(verifier_aws.EchecVerification, match="429"):
+        verifier_aws.verifier_chargement_navigateur("https://exemple", html)
+
+
+def test_chargement_navigateur_passe_quand_tout_repond(monkeypatch: pytest.MonkeyPatch) -> None:
+    html = '<script src="/_next/static/chunks/a.js"></script>'
+
+    class Reponse:
+        status = 200
+
+        def read(self):  # noqa: ANN202
+            return b"x"
+
+        def __enter__(self):  # noqa: ANN204
+            return self
+
+        def __exit__(self, *_):  # noqa: ANN002, ANN204
+            return False
+
+    monkeypatch.setattr(verifier_aws.urllib.request, "urlopen", lambda *a, **k: Reponse())
+    verifier_aws.verifier_chargement_navigateur("https://exemple", html)
 
 
 def test_controler_attendu() -> None:

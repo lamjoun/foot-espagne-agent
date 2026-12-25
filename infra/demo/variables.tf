@@ -13,6 +13,23 @@ variable "avec_cognito" {
   default     = false
 }
 
+variable "concurrence_page" {
+  description = <<-TEXTE
+    Executions simultanees reservees a la Lambda de la page. Elle sert les
+    questions mais aussi tous les fichiers statiques de Next : a 2, un seul
+    visiteur etait deja limite (429). 10 laisse passer plusieurs visiteurs
+    sans ouvrir la porte a une facture : le plafond de questions par jour,
+    lui, ne bouge pas.
+  TEXTE
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.concurrence_page >= 2 && var.concurrence_page <= 50
+    error_message = "La concurrence de la page doit rester entre 2 et 50."
+  }
+}
+
 variable "modeles_indisponibles" {
   description = <<-TEXTE
     Les modeles qu'on sait hors service, sous la forme « cle:raison »

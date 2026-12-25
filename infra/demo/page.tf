@@ -6,7 +6,7 @@
  * qu'un navigateur puisse l'utiliser, mais elle n'est publiee nulle part et
  * trois garde-fous la bordent :
  *   - le plafond de 50 questions par jour, compte dans S3 (lib/plafond.ts) ;
- *   - la concurrence reservee a 2 executions (reserved_concurrent_executions) ;
+ *   - la concurrence reservee (var.concurrence_page, 10 par defaut) ;
  *   - la liste fermee des modeles (MODELES_PAGE = api,bedrock), chacun
  *     n'etant qu'un chemin connu de l'agent.
  * Phase 2 (var.avec_cognito) : l'URL reste joignable, mais l'agent refuse les
@@ -100,9 +100,15 @@ resource "aws_lambda_function" "page" {
   # Une question passe par AgentCore puis Athena : la meme marge que l'agent.
   timeout = 120
 
-  # Garde-fou de facture en phase 1 (URL ouverte) : au plus deux pages
-  # repondent en meme temps. L'URL de fonction ne publie rien d'autre.
-  reserved_concurrent_executions = 2
+  # Garde-fou de facture en phase 1 (URL ouverte), corrige le 25/12/2026
+  # apres essai dans un navigateur : cette fonction ne sert pas que des
+  # questions, elle sert aussi les fichiers statiques de Next (une vingtaine
+  # de morceaux de JavaScript par chargement, une invocation chacun). A deux
+  # executions simultanees, un seul visiteur recevait 48 reponses « 429 Too
+  # Many Requests » et la page ne s'animait pas. Le vrai garde-fou de la
+  # depense reste le plafond de questions par jour : un fichier statique
+  # coute quelques millisecondes et ne touche ni le modele ni Athena.
+  reserved_concurrent_executions = var.concurrence_page
 
   environment {
     variables = {
