@@ -1,0 +1,9 @@
+# Dependances du conteneur de l'agent (Dockerfile agent, ARM64, port 8080).
+# Versions figees : ce sont celles eprouvees en local.
+# psycopg n'y figure pas : le conteneur interroge Athena (MOTEUR=athena).
+google-adk==2.17.1
+ag-ui-adk==0.15.1
+litellm==1.115.0
+fastapi==0.168.4
+uvicorn==0.58.0
+boto3==1.45.7

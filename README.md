@@ -7,9 +7,9 @@ Une page de discussion sur le championnat d'Espagne 2025-26. On pose une questio
 
 ## État
 
-Dépôt initialisé, **application pas encore développée**.
+L'agent, la page, l'infrastructure Terraform et la chaîne de livraison GitHub Actions sont écrits et éprouvés en local. **Rien n'est encore déployé sur AWS** : l'application sera créée par le bouton « Créer et tester sur AWS », puis validée sur AgentCore, Athena et Bedrock.
 
-## Architecture prévue
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,9 @@ flowchart LR
 | `donnees/` | la conversion du fichier source en 5 tables |
 | `data/source/` | le fichier source de la saison |
 | `tests/` | les tests ; `tests/oracle/cas.json` contient les 12 questions de référence et leurs réponses |
-| `infra/bootstrap/`, `infra/demo/` | Terraform |
+| `infra/bootstrap/`, `infra/demo/` | Terraform : le socle (état, registre, livraison, alerte de budget) et l'application |
+| `scripts/` | contrôle des plans Terraform, inventaire AWS en lecture seule, vérification après déploiement |
+| `.github/workflows/` | tests sans AWS et boutons « Créer et tester », « Supprimer », « Inventaire » |
 
 ## Données
 

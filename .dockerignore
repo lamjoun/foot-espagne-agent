@@ -1,0 +1,22 @@
+# Contexte de construction de l'agent : le code et ses dependances seulement.
+.git
+.github
+page
+data
+docs
+infra
+scripts
+tests
+donnees
+.pytest_cache
+__pycache__
+*.py[cod]
+*.egg-info
+.venv
+venv
+.env
+.env.*
+*.md
+*.tfstate
+*.tfplan
+*.tfvars

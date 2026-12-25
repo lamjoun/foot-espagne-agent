@@ -13,3 +13,10 @@ data/source/* -text
 *.yaml text eol=lf
 *.md   text eol=lf
 *.sql  text eol=lf
+*.sh   text eol=lf
+*.hcl  text eol=lf
+*.toml text eol=lf
+*.example      text eol=lf
+Dockerfile     text eol=lf
+.dockerignore  text eol=lf
+requirements.txt text eol=lf

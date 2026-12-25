@@ -1,0 +1,12 @@
+# Contexte de construction de la page : rien de local ni de deja construit.
+.git
+node_modules
+.next
+out
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+npm-debug.log*

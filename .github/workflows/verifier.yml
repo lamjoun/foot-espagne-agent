@@ -1,0 +1,34 @@
+# Bouton 3 : inventaire en lecture seule de ce que le projet a laissé sur AWS.
+# Ne crée, ne modifie et ne supprime rien.
+name: 3. Inventaire AWS (lecture seule)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inventaire:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # identité signée, à la place d'une clé AWS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Installer boto3 (lecture seule)
+        run: python -m pip install --quiet --disable-pip-version-check boto3==1.45.7
+      - name: Obtenir un accès temporaire à AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.ROLE_AWS }}
+          aws-region: eu-west-3
+      - name: Lister les ressources du projet
+        run: python -m scripts.inventaire_aws

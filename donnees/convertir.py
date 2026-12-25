@@ -73,6 +73,16 @@ EN_TETES = {
     "cartons": ["match_id", "joueur", "club", "couleur", "minute"],
 }
 
+# Colonnes booleennes, ecrites true/false dans les CSV. En interne les tables
+# gardent 1/0 (les tests et le chargement PostgreSQL s'en accommodent), mais
+# le lecteur CSV par defaut d'Athena (LazySimpleSerDe) ne comprend 1/0 que
+# derriere une option que Glue n'expose pas : sans true/false, les colonnes
+# a_domicile et titulaire seraient lues nulles.
+BOOLEENS = {
+    "resultats_clubs": ("a_domicile",),
+    "participations": ("titulaire",),
+}
+
 
 class ErreurDecoupage(Exception):
     """Le fichier source ne correspond pas au format attendu."""
@@ -625,9 +635,12 @@ def ecrire(tables: dict[str, list[dict]], dossier: Path) -> None:
             )
             ecrivain.writeheader()
             for ligne in lignes:
-                ecrivain.writerow({
+                valeurs = {
                     k: ("" if ligne[k] is None else ligne[k]) for k in EN_TETES[nom]
-                })
+                }
+                for colonne in BOOLEENS.get(nom, ()):
+                    valeurs[colonne] = "true" if ligne[colonne] else "false"
+                ecrivain.writerow(valeurs)
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,54 @@
+{
+  "matchs": {
+    "colonnes": [
+      ["match_id", "int"],
+      ["date", "date"],
+      ["journee", "int"],
+      ["club_domicile", "string"],
+      ["club_exterieur", "string"],
+      ["buts_domicile", "int"],
+      ["buts_exterieur", "int"],
+      ["stade", "string"],
+      ["affluence", "int"]
+    ]
+  },
+  "resultats_clubs": {
+    "colonnes": [
+      ["match_id", "int"],
+      ["club", "string"],
+      ["adversaire", "string"],
+      ["a_domicile", "boolean"],
+      ["buts_marques", "int"],
+      ["buts_encaisses", "int"],
+      ["points", "int"]
+    ]
+  },
+  "buts": {
+    "colonnes": [
+      ["match_id", "int"],
+      ["joueur", "string"],
+      ["club", "string"],
+      ["minute", "int"],
+      ["type", "string"]
+    ]
+  },
+  "participations": {
+    "colonnes": [
+      ["match_id", "int"],
+      ["joueur", "string"],
+      ["club", "string"],
+      ["titulaire", "boolean"],
+      ["minute_entree", "int"],
+      ["minute_sortie", "int"]
+    ]
+  },
+  "cartons": {
+    "colonnes": [
+      ["match_id", "int"],
+      ["joueur", "string"],
+      ["club", "string"],
+      ["couleur", "string"],
+      ["minute", "int"]
+    ]
+  }
+}

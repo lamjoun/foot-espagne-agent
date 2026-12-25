@@ -80,6 +80,8 @@ data "aws_iam_policy_document" "droits_livraison" {
       "ssm:*",
       "budgets:*",
       "cloudwatch:*",
+      # Inventaire des ressources taguees projet = foot-espagne-agent.
+      "tag:GetResources",
     ]
     resources = ["*"]
   }
@@ -95,6 +97,8 @@ data "aws_iam_policy_document" "droits_livraison" {
       "iam:GetPolicyVersion",
       "iam:ListRolePolicies",
       "iam:ListAttachedRolePolicies",
+      # L'inventaire en lecture seule (verifier.yml) lit aussi les fournisseurs OIDC.
+      "iam:ListOpenIDConnectProviders",
     ]
     resources = ["*"]
   }

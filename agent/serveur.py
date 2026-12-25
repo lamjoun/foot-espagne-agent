@@ -26,26 +26,45 @@ from ag_ui_adk import ADKAgent, add_adk_fastapi_endpoint
 from fastapi import FastAPI
 
 from agent.agent import APPLICATION, construire_agent
+from agent.coffre import charger_coffre
 
 logging.basicConfig(
     level=os.environ.get("JOURNAL", "INFO"),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 
+# En conteneur (SSM_PREFIXE=/foot-espagne), la cle LLM et le modele viennent de
+# SSM Parameter Store. A appeler avant de construire les agents : le modele
+# declare cote pile est lu par LiteLlm au moment de cette construction.
+charger_coffre()
+
 # Hypothese Q6 du brief : une discussion inactive est oubliee. Le delai de
 # 20 minutes est celui d'AgentCore ; la page previent l'utilisateur quand la
 # discussion repart de zero.
 INACTIVITE = int(os.environ.get("DISCUSSION_INACTIVITE", "1200"))
+
+# En-tete par lequel la page designe le modele quand elle passe par AgentCore :
+# l'URL d'invocation d'un runtime ne porte qu'un chemin, /invocations. Le nom
+# est autorise a traverser par request_header_configuration (infra/demo).
+ENTETE_MODELE = "x-amzn-bedrock-agentcore-runtime-custom-modele"
+
+MODELE_API_DEFAUT = "deepseek/deepseek-flash"
+MODELE_BEDROCK_DEFAUT = "bedrock/eu.anthropic.claude-haiku-5-5"
+
+
+def modeles_par_defaut() -> str:
+    """Les deux chemins proposes, avec le modele API lu dans SSM s'il y est."""
+    api = os.environ.get("MODELE_API") or MODELE_API_DEFAUT
+    bedrock = os.environ.get("MODELE_BEDROCK") or MODELE_BEDROCK_DEFAUT
+    return f"api={api},bedrock={bedrock}"
+
 
 # Les modeles proposes, sous la forme « cle=modele », separes par des
 # virgules. Chacun recoit son propre chemin : /invocations/api,
 # /invocations/bedrock. La page choisit un chemin, jamais un nom de modele :
 # un visiteur ne peut donc pas reclamer un modele que nous n'avons pas
 # declare ici, ni faire grimper la facture en demandant le plus gros.
-MODELES = os.environ.get(
-    "MODELES",
-    "api=deepseek/deepseek-flash,bedrock=bedrock/eu.anthropic.claude-haiku-5-5",
-)
+MODELES = os.environ.get("MODELES") or modeles_par_defaut()
 
 
 def lire_modeles(valeur: str) -> dict[str, str]:
@@ -98,6 +117,43 @@ for _cle, _modele in CHOIX.items():
 # Le chemin nu reste servi : c'est celui qu'AgentCore appelle, et il suit la
 # variable MODELE comme avant.
 _monter(None, "/invocations")
+
+
+def chemin_aiguille(chemin: str, entetes: dict[str, str] | None = None) -> str:
+    """Le chemin reellement servi pour une requete.
+
+    En local, la page appelle directement /invocations/<cle>. Dans AgentCore,
+    l'URL d'invocation ne porte qu'un chemin, /invocations : la cle du modele
+    voyage alors dans l'en-tete ENTETE_MODELE, que Terraform autorise a
+    traverser. Seules les cles declarees dans MODELES sont acceptees ; un
+    en-tete inconnu ou absent retombe sur /invocations (modele MODELE).
+    """
+    if chemin in ("/invocations", "/invocations/"):
+        cle = (entetes or {}).get(ENTETE_MODELE, "").strip().lower()
+        if cle in CHOIX:
+            return f"/invocations/{cle}"
+    return chemin
+
+
+class AiguillageModele:
+    """Reecrit le chemin avant le routage, d'apres l'en-tete du modele."""
+
+    def __init__(self, app) -> None:  # type: ignore[no-untyped-def]
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:  # type: ignore[no-untyped-def]
+        if scope.get("type") == "http":
+            entetes = {
+                k.decode("latin-1").lower(): v.decode("latin-1")
+                for k, v in scope.get("headers", [])
+            }
+            nouveau = chemin_aiguille(scope.get("path", ""), entetes)
+            if nouveau != scope.get("path"):
+                scope = {**scope, "path": nouveau, "raw_path": nouveau.encode("ascii")}
+        await self.app(scope, receive, send)
+
+
+application.add_middleware(AiguillageModele)
 
 
 @application.get("/modeles")

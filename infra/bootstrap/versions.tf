@@ -24,7 +24,10 @@ provider "aws" {
 
   default_tags {
     tags = {
-      projet   = var.projet
+      # Le brief impose l'etiquette projet = foot-espagne-agent sur TOUTES
+      # les ressources, socle compris (l'inventaire de suppression la cherche).
+      # var.projet reste le prefixe des noms (etat, livraison, alerte).
+      projet   = "foot-espagne-agent"
       gere_par = "terraform"
       pile     = "bootstrap"
       ephemere = "oui"

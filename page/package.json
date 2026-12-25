@@ -7,13 +7,14 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test lib/reponse.test.ts lib/etat.test.ts"
+    "test": "node --experimental-strip-types --test lib/reponse.test.ts lib/etat.test.ts lib/plafond.test.ts"
   },
   "dependencies": {
     "@ag-ui/client": "1.0.5",
     "@copilotkit/react-core": "^1.93.1",
     "@copilotkit/runtime": "^1.93.1",
     "@copilotkit/runtime-client-gql": "^1.93.1",
+    "aws4fetch": "1.0.20",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

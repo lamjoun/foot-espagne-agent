@@ -20,5 +20,8 @@ import { etat } from "@/lib/plafond";
 // L'état change à chaque question : jamais de réponse mise en cache.
 export const dynamic = "force-dynamic";
 
-export const GET = () =>
-  NextResponse.json({ ...etat(), moteur: libelleMoteur(process.env.MOTEUR) });
+export const GET = async () =>
+  NextResponse.json({
+    ...(await etat()),
+    moteur: libelleMoteur(process.env.MOTEUR),
+  });

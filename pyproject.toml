@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foot-espagne-agent"
+version = "0.1.0"
+description = "Agent de questions en francais sur le championnat d'Espagne 2025-26 (ADK, AG-UI)."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Versions eprouvees en local ; LiteLLM doit rester au-dessus de 1.84
+    # (les versions 1.82.7 et 1.82.8 ont ete compromises).
+    "google-adk==2.17.1",
+    "ag-ui-adk==0.15.1",
+    "litellm==1.115.0",
+    "fastapi==0.168.4",
+    "uvicorn==0.58.0",
+    "boto3==1.45.7",
+    # Moteur de mise au point en local uniquement : le conteneur ne l'installe
+    # pas (requirements.txt), l'agent y interroge Athena.
+    "psycopg[binary]==3.3.11",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["agent*", "donnees*", "scripts*", "tests*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

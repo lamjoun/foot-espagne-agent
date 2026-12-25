@@ -23,6 +23,7 @@ from donnees.convertir import (  # noqa: E402
     appliquer_expulsions,
     controler,
     decouper,
+    ecrire,
     rassembler,
 )
 
@@ -305,3 +306,32 @@ def test_le_controle_refuse_un_separateur_dans_une_valeur():
     tables = rassembler(decouper(construire(bloc_faux)))
     anomalies = controler(tables)
     assert any("separateur" in a.lower() or ";" in a for a in anomalies)
+
+
+def test_les_booleens_partent_en_true_false_dans_le_csv(tmp_path: Path) -> None:
+    # LazySimpleSerDe (Athena) lit true/false ; 1/0 ne serait lu que vide.
+    tables = {
+        "resultats_clubs": [
+            {"match_id": 1, "club": "A", "adversaire": "B", "a_domicile": 1,
+             "buts_marques": 2, "buts_encaisses": 0, "points": 3},
+            {"match_id": 1, "club": "B", "adversaire": "A", "a_domicile": 0,
+             "buts_marques": 0, "buts_encaisses": 2, "points": 0},
+        ],
+        "participations": [
+            {"match_id": 1, "joueur": "X", "club": "A", "titulaire": 1,
+             "minute_entree": 0, "minute_sortie": 90},
+            {"match_id": 1, "joueur": "Y", "club": "A", "titulaire": 0,
+             "minute_entree": 70, "minute_sortie": None},
+        ],
+    }
+    ecrire(tables, tmp_path)
+    resultats = (tmp_path / "resultats_clubs.csv").read_text(encoding="utf-8").splitlines()
+    assert resultats[1:] == [
+        "1;A;B;true;2;0;3",
+        "1;B;A;false;0;2;0",
+    ]
+    participations = (tmp_path / "participations.csv").read_text(encoding="utf-8").splitlines()
+    assert participations[1:] == [
+        "1;X;A;true;0;90",
+        "1;Y;A;false;70;",
+    ]

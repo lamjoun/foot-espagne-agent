@@ -5,20 +5,29 @@
  * l'usage, c'est d'éviter qu'une boucle ou une curiosité fasse grimper la
  * facture sans qu'on s'en aperçoive.
  *
- * Ici le compteur vit en mémoire, ce qui suffit en local. Sur AWS il faudra
- * une petite table DynamoDB (hypothèse Q5) : une ligne par jour. Seule
- * l'implémentation de `compter` change ; l'appelant, lui, ne bouge pas.
+ * Hypothèse Q5, tranchée le 24/12/2026 : un objet par jour dans le bucket
+ * existant (aucun service en plus, pas de table DynamoDB), incrémenté sous
+ * verrou optimiste. On lit l'objet et son ETag, puis on écrit la nouvelle
+ * valeur avec `If-Match` (ou `If-None-Match: *` à la création). Si deux
+ * instances Lambda lisent la même valeur, une seule écrit : l'autre reçoit
+ * 412 et recommence sur la valeur fraîche. Un verrou à bail serait resté
+ * pris si l'instance qui le détient s'arrête.
+ *
+ * En local, sans `BUCKET_COMPTEUR`, le compteur vit en mémoire : cela suffit
+ * pour mettre au point la page. Rien d'autre que ce module ne connaît le
+ * mécanisme de stockage.
  */
 
+import { AwsClient } from "aws4fetch";
+
 const PLAFOND = Number(process.env.PLAFOND_QUESTIONS_PAR_JOUR ?? 50);
+const PREFIXE_COMPTEUR = "compteur/";
 
 /** Le jour courant, en heure de Paris : la facturation AWS suit l'UTC, mais
  *  l'utilisateur raisonne en jours locaux. */
 function jour(): string {
   return new Date().toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
 }
-
-const compteurs = new Map<string, number>();
 
 export type Verdict = {
   autorise: boolean;
@@ -27,33 +36,147 @@ export type Verdict = {
   message?: string;
 };
 
-/** Compte une question et dit si elle est permise. */
-export function compter(): Verdict {
-  const cle = jour();
-  const utilisees = compteurs.get(cle) ?? 0;
+export type EtatObjet = { utilisees: number; etag: string | null };
 
-  if (utilisees >= PLAFOND) {
-    return {
-      autorise: false,
-      utilisees,
-      plafond: PLAFOND,
-      message:
-        `Le nombre de questions pour aujourd'hui est atteint ` +
-        `(${PLAFOND}). Reviens demain.`,
-    };
-  }
+/** Le magasin d'un objet compteur : lire, puis écrire conditionnellement. */
+export type Magasin = {
+  lire(cle: string): Promise<EtatObjet>;
+  /** Rend vrai si l'écriture a été acceptée, faux sur conflit (412). */
+  ecrire(cle: string, utilisees: number, etag: string | null): Promise<boolean>;
+};
 
-  compteurs.set(cle, utilisees + 1);
+const REGION = process.env.AWS_REGION ?? "eu-west-3";
+const BUCKET = (process.env.BUCKET_COMPTEUR ?? "").trim();
+const ESSAIS = 8;
 
-  // Les jours passés ne servent plus à rien.
-  for (const autre of compteurs.keys()) {
-    if (autre !== cle) compteurs.delete(autre);
-  }
+function magasinS3(nom: string): Magasin {
+  const client = new AwsClient({
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
+    sessionToken: process.env.AWS_SESSION_TOKEN,
+    service: "s3",
+    region: REGION,
+  });
+  const adresse = (cle: string) =>
+    `https://${nom}.s3.${REGION}.amazonaws.com/${cle}`;
 
-  return { autorise: true, utilisees: utilisees + 1, plafond: PLAFOND };
+  return {
+    async lire(cle) {
+      const reponse = await client.fetch(adresse(cle));
+      if (reponse.status === 404) return { utilisees: 0, etag: null };
+      if (!reponse.ok) {
+        throw new Error(`lecture du compteur impossible (HTTP ${reponse.status})`);
+      }
+      const corps = (await reponse.json()) as { utilisees?: unknown };
+      const nombre = Number(corps?.utilisees);
+      if (!Number.isInteger(nombre) || nombre < 0) {
+        throw new Error("compteur illisible");
+      }
+      return { utilisees: nombre, etag: reponse.headers.get("etag") };
+    },
+
+    async ecrire(cle, utilisees, etag) {
+      const entetes: Record<string, string> = {
+        "content-type": "application/json",
+      };
+      // Le verrou optimiste lui-même : S3 refuse l'écriture si l'objet a
+      // changé depuis notre lecture.
+      if (etag) entetes["if-match"] = etag;
+      else entetes["if-none-match"] = "*";
+
+      const reponse = await client.fetch(adresse(cle), {
+        method: "PUT",
+        headers: entetes,
+        body: JSON.stringify({
+          utilisees,
+          maj: new Date().toISOString(),
+        }),
+      });
+      if (reponse.status === 412) return false;
+      if (!reponse.ok) {
+        throw new Error(`écriture du compteur impossible (HTTP ${reponse.status})`);
+      }
+      return true;
+    },
+  };
 }
 
-export function etat(): Verdict {
-  const utilisees = compteurs.get(jour()) ?? 0;
-  return { autorise: utilisees < PLAFOND, utilisees, plafond: PLAFOND };
+const compteurs = new Map<string, number>();
+
+/** Magasin en mémoire, utilisé seulement quand `BUCKET_COMPTEUR` est absent. */
+const magasinMemoire: Magasin = {
+  async lire(cle) {
+    return { utilisees: compteurs.get(cle) ?? 0, etag: null };
+  },
+  async ecrire(cle, utilisees) {
+    compteurs.set(cle, utilisees);
+    // Les jours passés ne servent plus à rien.
+    for (const autre of compteurs.keys()) {
+      if (autre !== cle) compteurs.delete(autre);
+    }
+    return true;
+  },
+};
+
+function magasinCourant(): Magasin {
+  return BUCKET ? magasinS3(BUCKET) : magasinMemoire;
+}
+
+function messagePlafond(plafond: number): string {
+  return (
+    `Le nombre de questions pour aujourd'hui est atteint ` +
+    `(${plafond}). Reviens demain.`
+  );
+}
+
+/** Compte dans un magasin donné, pour les tests comme pour l'appel courant. */
+export async function compterDans(
+  magasin: Magasin,
+  cle: string,
+  plafond = PLAFOND,
+): Promise<Verdict> {
+  for (let essai = 0; essai < ESSAIS; essai++) {
+    const { utilisees, etag } = await magasin.lire(cle);
+    if (utilisees >= plafond) {
+      return {
+        autorise: false,
+        utilisees,
+        plafond,
+        message: messagePlafond(plafond),
+      };
+    }
+    if (await magasin.ecrire(cle, utilisees + 1, etag)) {
+      return { autorise: true, utilisees: utilisees + 1, plafond };
+    }
+  }
+  // Après plusieurs conflits, on n'accorde pas une question qui n'a pas pu
+  // être comptée : l'agent n'est jamais appelé sans incrément accepté.
+  return {
+    autorise: false,
+    utilisees: plafond,
+    plafond,
+    message:
+      "Le compteur de questions est très sollicité. " +
+      "Réessaie dans un instant.",
+  };
+}
+
+export async function etatDans(
+  magasin: Magasin,
+  cle: string,
+  plafond = PLAFOND,
+): Promise<Verdict> {
+  const { utilisees } = await magasin.lire(cle);
+  return { autorise: utilisees < plafond, utilisees, plafond };
+}
+
+/** Compte une question et dit si elle est permise. */
+export async function compter(): Promise<Verdict> {
+  const cle = `${PREFIXE_COMPTEUR}${jour()}.json`;
+  return compterDans(magasinCourant(), cle);
+}
+
+export async function etat(): Promise<Verdict> {
+  const cle = `${PREFIXE_COMPTEUR}${jour()}.json`;
+  return etatDans(magasinCourant(), cle);
 }

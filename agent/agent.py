@@ -98,9 +98,17 @@ def executer_sql(sql: str) -> dict:
 
 def construire_agent(modele: str | None = None) -> LlmAgent:
     nom_modele = modele or os.environ.get("MODELE", MODELE_DEFAUT)
+    # En conteneur, la cle vient de SSM (agent.coffre) sous un nom generique,
+    # et on la passe telle quelle a LiteLLM : le fournisseur du modele peut
+    # donc changer sans toucher au code. Le chemin Bedrock, lui, s'authentifie
+    # par le role AWS du runtime, pas par une cle d'API.
+    options: dict[str, str] = {}
+    cle = os.environ.get("CLE_API_LLM")
+    if cle and not nom_modele.lower().startswith("bedrock/"):
+        options["api_key"] = cle
     return LlmAgent(
         name="agent_foot_espagne",
-        model=LiteLlm(model=nom_modele),
+        model=LiteLlm(model=nom_modele, **options),
         instruction=INSTRUCTION,
         tools=[executer_sql],
     )
