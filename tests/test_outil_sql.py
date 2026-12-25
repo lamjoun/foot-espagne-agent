@@ -14,7 +14,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent.outil_sql import RequeteRefusee, verifier  # noqa: E402
+from agent.outil_sql import (  # noqa: E402
+    RequeteRefusee,
+    _attendre_athena,
+    verifier,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -115,3 +119,59 @@ def test_une_requete_vide_est_refusee():
 def test_une_requete_qui_ne_commence_pas_par_une_lecture_est_refusee():
     with pytest.raises(RequeteRefusee, match="SELECT"):
         verifier("EXPLAIN ANALYZE SELECT 1")
+
+
+# ---------------------------------------------------------------------------
+# L'attente d'Athena
+# ---------------------------------------------------------------------------
+
+class _FauxAthena:
+    """Un client Athena qui ne connait que get_query_execution.
+
+    Il n'expose volontairement aucun waiter : boto3 n'en a pas pour Athena,
+    et un double qui en fournirait un validerait un code faux.
+    """
+
+    def __init__(self, etats):
+        self.etats = list(etats)
+        self.appels = 0
+
+    def get_query_execution(self, QueryExecutionId):  # noqa: N803, ARG002
+        etat = self.etats[min(self.appels, len(self.etats) - 1)]
+        self.appels += 1
+        return {"QueryExecution": {"Status": etat}}
+
+
+def test_l_attente_athena_se_fait_sans_waiter():
+    """Cas vecu le 25/12/2026 : « Waiter does not exist: query_succeeded ».
+
+    Le code appelait get_waiter("query_succeeded"), protege par un
+    hasattr(client, "get_waiter") — garde illusoire, car la methode existe
+    toujours : c'est le nom du waiter qui n'existe pas. Toute requete
+    echouait, et l'agent repondait qu'il n'obtenait aucune ligne.
+    """
+    client = _FauxAthena([{"State": "QUEUED"}, {"State": "RUNNING"}, {"State": "SUCCEEDED"}])
+    pauses = []
+
+    _attendre_athena(client, "id-1", attendre=pauses.append, delai=0.5)
+
+    assert client.appels == 3
+    assert pauses == [0.5, 0.5]
+
+
+def test_un_echec_athena_remonte_son_motif():
+    """Une requete refusee doit dire pourquoi : sans le motif, le modele ne
+    peut pas corriger son SQL."""
+    client = _FauxAthena([
+        {"State": "FAILED", "StateChangeReason": "COLUMN_NOT_FOUND: joueurr"}
+    ])
+
+    with pytest.raises(RuntimeError, match="COLUMN_NOT_FOUND"):
+        _attendre_athena(client, "id-2", attendre=lambda _: None)
+
+
+def test_une_attente_sans_fin_est_interrompue():
+    client = _FauxAthena([{"State": "RUNNING"}])
+
+    with pytest.raises(RuntimeError, match="n'a pas fini"):
+        _attendre_athena(client, "id-3", attendre=lambda _: None, essais=3, delai=1.0)

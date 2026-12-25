@@ -23,7 +23,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 # Mots qui modifient les donnees ou la structure. Recherches comme des mots
 # entiers : « selection » contient « select », cela ne doit pas compter.
@@ -163,6 +166,29 @@ def _executer_postgresql(sql: str) -> Resultat:
     )
 
 
+def _attendre_athena(
+    client: Any,
+    identifiant: str,
+    attendre: Callable[[float], None] = time.sleep,
+    essais: int = 60,
+    delai: float = 1.0,
+) -> None:
+    """Attend la fin d'une execution Athena, ou dit pourquoi elle a echoue."""
+    for _ in range(essais):
+        etat = client.get_query_execution(QueryExecutionId=identifiant)[
+            "QueryExecution"
+        ]["Status"]
+        if etat["State"] == "SUCCEEDED":
+            return
+        if etat["State"] in ("FAILED", "CANCELLED"):
+            raise RuntimeError(
+                f"Athena {etat['State']} : "
+                f"{etat.get('StateChangeReason', 'sans motif')}"
+            )
+        attendre(delai)
+    raise RuntimeError(f"Athena n'a pas fini en {essais * delai:.0f} s.")
+
+
 def _executer_athena(sql: str) -> Resultat:
     """Execution sur Athena. Le plafond de lecture est porte par le groupe de
     travail, declare dans Terraform : une requete trop lourde est annulee par
@@ -182,11 +208,18 @@ def _executer_athena(sql: str) -> Resultat:
     )
     identifiant = demarrage["QueryExecutionId"]
 
-    attente = client.get_waiter("query_succeeded") if hasattr(client, "get_waiter") else None
-    if attente is not None:
-        attente.wait(QueryExecutionId=identifiant)
-    else:  # pragma: no cover - selon la version de boto3
-        raise RuntimeError("Cette version de boto3 n'expose pas d'attente pour Athena.")
+    # L'attente se fait a la main : boto3 n'expose aucun « waiter » pour
+    # Athena.
+    #
+    # Constate le 25/12/2026 : ce code appelait get_waiter("query_succeeded"),
+    # protege par un hasattr(client, "get_waiter") — garde illusoire, car la
+    # methode existe toujours ; c'est le nom du waiter qui n'existe pas. Toute
+    # requete echouait donc sur « Waiter does not exist: query_succeeded », et
+    # l'agent repondait qu'il n'obtenait aucune ligne.
+    #
+    # Le motif d'echec d'Athena est remonte tel quel : une requete refusee doit
+    # dire pourquoi, sans quoi le modele ne peut pas corriger son SQL.
+    _attendre_athena(client, identifiant)
 
     pages = client.get_paginator("get_query_results").paginate(
         QueryExecutionId=identifiant,
