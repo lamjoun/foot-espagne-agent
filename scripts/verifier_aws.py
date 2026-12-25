@@ -453,8 +453,88 @@ def verifier_chargement_navigateur(url_page: str, html: str) -> None:
     print(f"  Page : {len(chemins)} fichiers statiques charges en parallele, sans refus")
 
 
+def code_http(adresse: str, donnees: bytes | None = None) -> int:
+    """Le code rendu par une adresse, sans lever sur un 4xx."""
+    requete = urllib.request.Request(
+        adresse,
+        data=donnees,
+        headers={"content-type": "application/json"} if donnees else {},
+    )
+    try:
+        with urllib.request.urlopen(requete, timeout=30) as reponse:
+            return int(reponse.status)
+    except urllib.error.HTTPError as erreur:
+        return int(erreur.code)
+
+
+def lire_config_cognito(url_page: str) -> dict[str, Any] | None:
+    """La configuration annoncee par la page, ou None si elle est ouverte."""
+    try:
+        _, brut = _lire_url(f"{url_page.rstrip('/')}/api/config")
+        corps = json.loads(brut.decode("utf-8"))
+    except (EchecVerification, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    valeur = corps.get("cognito") if isinstance(corps, dict) else None
+    return valeur if isinstance(valeur, dict) else None
+
+
+def verifier_page_fermee(url_page: str, cognito: dict[str, Any]) -> None:
+    """Phase 2 : la page se charge, mais ses routes refusent sans jeton.
+
+    Le bout en bout avec une vraie question n'est plus possible ici : il
+    faudrait un compte et son mot de passe dans le depot, ce qui reviendrait
+    a publier la cle de la maison pour verifier que la porte ferme. On
+    verifie donc ce qui peut l'etre sans secret - la page s'affiche, elle
+    annonce son pool, et ses deux routes refusent un visiteur sans jeton -
+    et la question reelle se pose a la main, connecte, apres deploiement.
+    """
+    for champ in ("poolId", "clientId", "domaine"):
+        if not cognito.get(champ):
+            raise EchecVerification(f"/api/config n'annonce pas {champ} : {cognito!r}")
+    print(f"  Page : connexion exigee, pool {cognito['poolId']}")
+
+    base = url_page.rstrip("/")
+    for chemin, donnees in (("/api/plafond", None), ("/api/copilotkit", b"{}")):
+        code = code_http(base + chemin, donnees)
+        if code != 401:
+            raise EchecVerification(
+                f"{chemin} repond {code} sans jeton, alors que Cognito est actif : "
+                f"un 401 est attendu. La page laisse passer des inconnus."
+            )
+        print(f"  Page : {chemin} refuse sans jeton (401)")
+
+    # Un jeton inventé ne doit pas davantage passer : c'est ce que faisait
+    # la version precedente, qui se contentait de voir un en-tete.
+    requete = urllib.request.Request(
+        base + "/api/plafond",
+        headers={"authorization": "Bearer pas.un.jeton"},
+    )
+    try:
+        with urllib.request.urlopen(requete, timeout=30) as reponse:
+            raise EchecVerification(
+                f"/api/plafond accepte un jeton invente ({reponse.status})."
+            )
+    except urllib.error.HTTPError as erreur:
+        if erreur.code != 401:
+            raise EchecVerification(
+                f"/api/plafond repond {erreur.code} a un jeton invente, 401 attendu."
+            ) from erreur
+    print("  Page : un jeton invente est refuse (401)")
+
+    type_contenu, corps = _lire_url(base + "/")
+    html = corps.decode("utf-8", errors="replace")
+    if "text/html" not in type_contenu or len(html) < 500:
+        raise EchecVerification("la page / ne rend pas un HTML utilisable.")
+    verifier_chargement_navigateur(url_page, html)
+
+
 def verifier_page(url_page: str, s3: Any, seau: str, nombre_attendu: int) -> None:
     """La page repond, l'agent derriere AgentCore repond juste, le compteur bouge."""
+    cognito = lire_config_cognito(url_page)
+    if cognito:
+        verifier_page_fermee(url_page, cognito)
+        return
+
     avant = lire_plafond(url_page)
     print(f"  Page : /api/plafond repond (Athena, {avant['utilisees']}/{avant['plafond']} aujourd'hui)")
 
