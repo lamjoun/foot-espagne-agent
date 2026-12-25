@@ -117,6 +117,15 @@ revoir le jour où il y aurait de vrais utilisateurs.
 Les paramètres SSM `cle-api` et `modele-api`, eux, suivent une autre règle :
 un déploiement ne les touche pas, **seule une suppression les efface**.
 
+**L'ordre compte** : l'agent lit la clé à son démarrage, donc elle doit être
+reposée **avant** la création suivante, sinon le runtime AgentCore meurt sur
+un `ParameterNotFound` — et le message d'AWS (« the runtime process exited
+unexpectedly ») ne dit pas lequel. Depuis le 26/12/2026, `ci.sh` refuse en
+dix secondes plutôt que d'échouer après six minutes de construction.
+
+La séquence sûre est donc : **supprimer → reposer les paramètres → créer →
+recréer les comptes**.
+
 ## 7. Ce qui n'est plus vérifié automatiquement
 
 En phase 1, le déploiement posait une **vraie question** à la page. Fermée,
