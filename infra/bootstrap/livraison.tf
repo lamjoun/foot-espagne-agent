@@ -133,6 +133,14 @@ data "aws_iam_policy_document" "droits_livraison" {
       # s'assurer qu'elle a bien ete prise en compte. Sans ce droit, la
       # creation echoue APRES avoir reussi, sur un refus de lecture.
       "iam:GetRolePolicy",
+      # Avant de supprimer un role, le fournisseur AWS verifie qu'aucun
+      # « profil d'instance » EC2 ne s'en sert - un role attache a une
+      # machine ne peut pas disparaitre sans elle. Le projet n'a aucune
+      # machine EC2, mais la verification a lieu quand meme. Sans ce droit,
+      # la suppression echoue sur « AccessDenied:
+      # iam:ListInstanceProfilesForRole » apres avoir deja detruit le reste
+      # (constate le 25/12/2026, run 51826990987).
+      "iam:ListInstanceProfilesForRole",
     ]
     resources = [
       "arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/${var.projet}-*",
