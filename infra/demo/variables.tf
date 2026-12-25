@@ -5,12 +5,18 @@ variable "version_image" {
 
 variable "avec_cognito" {
   description = <<-TEXTE
-    Phase 2 : connexion Cognito et jeton verifie par AgentCore. Par defaut
-    (phase 1), la page est ouverte avec ses garde-fous (plafond, concurrence
-    reservee, URL non publiee) et la Lambda signe ses appels a AgentCore.
+    Phase 2 : connexion Cognito, jeton verifie par la page a chaque appel
+    puis par AgentCore. Devenu le defaut le 25/12/2026, la phase 1 ayant
+    ete validee de bout en bout.
+
+    A false, la page revient a la phase 1 : ouverte, bordee par le plafond
+    de questions, la concurrence reservee et l'alerte de budget, la Lambda
+    signant elle-meme ses appels a AgentCore. Ce retour reste teste
+    (tests/plan.tftest.hcl), pour qu'il soit toujours possible de montrer
+    la demonstration sans compte a creer.
   TEXTE
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "concurrence_page" {

@@ -32,6 +32,7 @@ import { AwsClient } from "aws4fetch";
 import { createHash, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
+import { controler, refuse } from "@/lib/garde";
 import { compter } from "@/lib/plafond";
 
 const ADRESSE_AGENT =
@@ -164,6 +165,18 @@ function jetonCognito(requete: NextRequest): string | undefined {
 
 export const POST = async (requete: NextRequest) => {
   const jeton = jetonCognito(requete);
+  // Presence ET validite. La version precedente se contentait de constater
+  // qu'un en-tete existait : n'importe quelle chaine ouvrait la porte, et
+  // AgentCore aurait refuse plus loin, sans que la page sache dire pourquoi.
+  // On verifie donc la signature, l'emetteur, l'expiration et le client.
+  const verdict = await controler(requete);
+  const motif = refuse(verdict);
+  if (motif) {
+    return NextResponse.json(
+      { error: `${motif} Connecte-toi pour poser une question.` },
+      { status: 401 },
+    );
+  }
   if (MODE_AUTH === "jeton" && EN_AGENTCORE && !jeton) {
     return NextResponse.json(
       { error: "Connexion requise pour poser une question." },

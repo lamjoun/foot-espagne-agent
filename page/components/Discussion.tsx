@@ -65,16 +65,23 @@ const MOTEURS: { cle: Moteur; libelle: string; detail: string }[] = [
   { cle: "bedrock", libelle: "Bedrock", detail: "Claude, par AWS" },
 ];
 
+/** L'en-tete d'authentification, ou rien du tout en phase 1 (page ouverte). */
+function entetes(jeton: string | null): HeadersInit | undefined {
+  return jeton ? { Authorization: `Bearer ${jeton}` } : undefined;
+}
+
 export function Discussion({
   moteur,
   choisirMoteur,
   recommencer,
   fil,
+  jeton = null,
 }: {
   moteur: Moteur;
   choisirMoteur: (moteur: Moteur) => void;
   recommencer: () => void;
   fil: number;
+  jeton?: string | null;
 }) {
   const { messages, sendMessage, isLoading } = useCopilotChatInternal();
   const [saisie, setSaisie] = useState("");
@@ -94,14 +101,17 @@ export function Discussion({
   /** Relit le compteur et le moteur SQL déclarés par le serveur. */
   const rafraichir = useCallback(async () => {
     try {
-      const reponse = await fetch("/api/plafond", { cache: "no-store" });
+      const reponse = await fetch("/api/plafond", {
+        cache: "no-store",
+        headers: entetes(jeton),
+      });
       if (!reponse.ok) return;
       const lu = lireEtat(await reponse.json());
       if (lu) setEtat(lu);
     } catch {
       // Le compteur est une commodité : son absence ne bloque pas la question.
     }
-  }, []);
+  }, [jeton]);
 
   useEffect(() => {
     void rafraichir();
@@ -161,7 +171,7 @@ export function Discussion({
     // cliente avale ce refus sans rien dire : le fil resterait muet. On
     // demande donc l'état avant d'envoyer. La vraie barrière reste le
     // serveur ; ceci ne sert qu'à expliquer.
-    const refus = await plafondAtteint();
+    const refus = await plafondAtteint(jeton);
     if (refus) {
       // La question tapée reste dans le champ : elle n'a pas été consommée.
       setPanne(refus);
@@ -336,9 +346,12 @@ const PANNE =
  * Le plafond n'est pas une panne : autant le nommer, sinon l'utilisateur
  * réessaie en vain.
  */
-async function plafondAtteint(): Promise<string | null> {
+async function plafondAtteint(jeton: string | null): Promise<string | null> {
   try {
-    const reponse = await fetch("/api/plafond", { cache: "no-store" });
+    const reponse = await fetch("/api/plafond", {
+      cache: "no-store",
+      headers: entetes(jeton),
+    });
     if (!reponse.ok) return null;
     const verdict = await reponse.json();
     if (verdict?.autorise === false) {

@@ -25,6 +25,12 @@ variables {
 run "phase1_sans_cognito" {
   command = plan
 
+  # Explicite depuis que la phase 2 est devenue le defaut : ce cas verifie
+  # qu'on peut encore revenir a une page ouverte, par une seule variable.
+  variables {
+    avec_cognito = false
+  }
+
   assert {
     condition     = aws_lambda_function_url.page.authorization_type == "NONE" && aws_lambda_function_url.page.invoke_mode == "RESPONSE_STREAM"
     error_message = "La page doit etre joignable sans Cognito en phase 1, en reponse streamee."
@@ -95,5 +101,12 @@ run "phase2_avec_cognito" {
   assert {
     condition     = length(aws_ssm_parameter.cognito) == 3
     error_message = "Les trois parametres Cognito doivent etre dans SSM pour /api/config."
+  }
+  assert {
+    # La page lit le pool et le client dans SSM pour verifier les jetons :
+    # sans ce prefixe elle relaierait un jeton sans le controler, et
+    # /api/plafond resterait lisible par n'importe qui.
+    condition     = aws_lambda_function.page.environment[0].variables["SSM_PREFIXE"] != ""
+    error_message = "La page doit savoir ou lire la configuration Cognito."
   }
 }

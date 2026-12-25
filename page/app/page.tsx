@@ -17,19 +17,31 @@
 import { CopilotKit } from "@copilotkit/react-core";
 import { useState } from "react";
 
+import { Connexion } from "@/components/Connexion";
 import { Discussion } from "@/components/Discussion";
 
 export type Moteur = "api" | "bedrock";
 
 export default function Accueil() {
+  return <Connexion enfants={(jeton) => <Fil jeton={jeton} />} />;
+}
+
+function Fil({ jeton }: { jeton: string | null }) {
   const [moteur, setMoteur] = useState<Moteur>("api");
   const [fil, setFil] = useState(0);
 
   return (
     <CopilotKit
-      key={`${moteur}-${fil}`}
+      // Le jeton entre dans la cle : changer d'utilisateur, ou renouveler
+      // une session expiree, doit repartir d'un fil vide plutot que de
+      // poursuivre la discussion de quelqu'un d'autre.
+      key={`${moteur}-${fil}-${jeton ? "connecte" : "ouvert"}`}
       runtimeUrl="/api/copilotkit"
       agent={moteur}
+      // Le jeton voyage en en-tete jusqu'a notre route, qui le verifie puis
+      // le relaie a AgentCore. Il n'est jamais mis dans un cookie : rien ne
+      // part donc tout seul vers un autre site.
+      headers={jeton ? { Authorization: `Bearer ${jeton}` } : undefined}
       // Sans cet écran de développement, CopilotKit n'affiche pas son propre
       // bandeau d'erreur (« fetch failed », bouton « Show Details ») : le
       // détail reste dans la console et dans les journaux, et l'utilisateur
@@ -42,6 +54,7 @@ export default function Accueil() {
         choisirMoteur={setMoteur}
         recommencer={() => setFil((n) => n + 1)}
         fil={fil}
+        jeton={jeton}
       />
     </CopilotKit>
   );

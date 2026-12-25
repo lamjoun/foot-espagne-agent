@@ -118,8 +118,14 @@ resource "aws_lambda_function" "page" {
       AGENTCORE_ARN = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
       # DEFAULT suit toujours la derniere version du runtime : aucun point
       # d'entree a nous, donc aucune republication a attendre (voir agent.tf).
-      AGENTCORE_QUALIFIER        = "DEFAULT"
-      AGENTCORE_AUTH             = var.avec_cognito ? "jeton" : "sigv4"
+      AGENTCORE_QUALIFIER = "DEFAULT"
+      AGENTCORE_AUTH      = var.avec_cognito ? "jeton" : "sigv4"
+      # La configuration Cognito n'est pas ici mais dans SSM, lue a
+      # l'execution : la poser dans l'environnement ferait dependre la
+      # Lambda du client Cognito, qui declare l'adresse de retour,
+      # c'est-a-dire l'URL de la Lambda - un cycle que Terraform refuse, a
+      # juste titre (constate le 25/12/2026). SSM_PREFIXE suffit : la page
+      # verifie le jeton a chaque appel avec ce qu'elle y trouve.
       MOTEUR                     = "athena"
       MODELES_PAGE               = "api,bedrock"
       MODELES_INDISPONIBLES      = var.modeles_indisponibles
