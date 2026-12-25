@@ -76,6 +76,15 @@ def test_plan_main_code_retour(monkeypatch: pytest.MonkeyPatch) -> None:
             "arn:aws:bedrock-agentcore:eu-west-3:010438494406:runtime/foot_espagne_agent-abc123def0/runtime-endpoint/foot_espagne_agent",
             "agentcore:endpoint/foot_espagne_agent/foot_espagne_agent",
         ),
+        (
+            "arn:aws:bedrock-agentcore:eu-west-3:010438494406:runtime/foot_espagne_agent-abc123def0/runtime-endpoint/DEFAULT",
+            "agentcore:endpoint/foot_espagne_agent/DEFAULT",
+        ),
+        (
+            "arn:aws:bedrock-agentcore:eu-west-3:010438494406:workload-identity-directory"
+            "/default/workload-identity/foot_espagne_agent-abc123def0",
+            "agentcore:identite/foot_espagne_agent",
+        ),
     ],
 )
 def test_cle_depuis_arn(arn: str, cle: str) -> None:
@@ -138,6 +147,10 @@ def _faux_clients() -> list[_FauxClient]:
                 {"name": "foot_espagne_agent", "agentRuntimeEndpointArn": "arn"},
                 {"name": "DEFAULT", "agentRuntimeEndpointArn": "arn"},
             ]}],
+            "list_workload_identities": [{"workloadIdentities": [
+                {"name": "foot_espagne_agent-abc123def0"},
+                {"name": "autre-identite"},
+            ]}],
         }),
         _FauxClient("athena", {"list_work_groups": [{"WorkGroups": [{"Name": "foot-espagne-agent"}, {"Name": "primary"}]}]}),
         _FauxClient("glue", {"get_databases": [{"DatabaseList": [{"Name": "foot_espagne_agent"}]}]}),
@@ -192,6 +205,9 @@ def test_collecter_nomme_et_etiquette() -> None:
         "lambda-url:foot-espagne-agent-page",
         "agentcore:runtime/foot_espagne_agent",
         "agentcore:endpoint/foot_espagne_agent/foot_espagne_agent",
+        # Creees par AgentCore lui-meme, hors de l'etat Terraform.
+        "agentcore:endpoint/foot_espagne_agent/DEFAULT",
+        "agentcore:identite/foot_espagne_agent",
         "athena:foot-espagne-agent",
         "glue:foot_espagne_agent",
         "ssm:/foot-espagne/cle-api",
@@ -207,6 +223,9 @@ def test_collecter_nomme_et_etiquette() -> None:
     assert "s3:autre-seau" not in par_cle
     assert "ecr:autre-depot" not in par_cle
     assert "agentcore:runtime/autre_runtime" not in par_cle
+    assert "agentcore:identite/autre" not in par_cle
+    # Le point d'entree cree par le service est nomme comme tel.
+    assert "DEFAULT" in par_cle["agentcore:endpoint/foot_espagne_agent/DEFAULT"].description
     assert "athena:primary" not in par_cle
     assert "ssm:/autre/parametre" not in par_cle
     assert "iam:role/foot-espagne-livraison-2" not in par_cle

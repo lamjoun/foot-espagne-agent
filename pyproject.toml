@@ -25,6 +25,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest==9.2.0",
+    # Sans cette extension, boto3 ne sait pas lire la session creee par
+    # « aws login » sur le poste : l'inventaire s'arrete sur « Missing
+    # Dependency ». En CI l'authentification passe par OIDC, ou elle est
+    # inutile, mais la garder ici ne coute rien et evite de rechercher
+    # l'explication a chaque fois.
+    "botocore[crt]==1.45.8",
 ]
 
 [tool.setuptools.packages.find]

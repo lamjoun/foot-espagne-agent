@@ -135,6 +135,16 @@ def cle_depuis_arn(arn: str) -> str | None:
     )
     if m:
         return f"agentcore:runtime/{m.group(1)}"
+    # L'identite de charge de travail est creee par AgentCore lui-meme, en
+    # meme temps que le runtime : elle n'est dans aucun fichier Terraform.
+    m = re.match(
+        r"^arn:[^:]+:bedrock-agentcore:[^:]+:[^:]+:"
+        r"workload-identity-directory/[^/]+/workload-identity/"
+        r"([a-zA-Z][a-zA-Z0-9_]*)-[a-zA-Z0-9]{10}$",
+        arn,
+    )
+    if m:
+        return f"agentcore:identite/{m.group(1)}"
     return None
 
 
@@ -225,10 +235,34 @@ def collecter(
             endpoints = iter(())
         for endpoint in endpoints:
             nom_endpoint = endpoint["name"]
+            # AgentCore cree d'office un point d'entree DEFAULT a cote du
+            # notre : il n'est declare nulle part, et il part avec le runtime.
             ajouter(
                 f"agentcore:endpoint/{nom}/{nom_endpoint}",
-                "point d'entree du runtime AgentCore",
+                "point d'entree DEFAULT, cree par AgentCore"
+                if nom_endpoint == "DEFAULT"
+                else "point d'entree du runtime AgentCore",
             )
+
+    # --- AgentCore : identites de charge de travail ----------------
+    # Creees par le service avec le runtime, hors de l'etat Terraform : sans
+    # ce scan, elles ne sortaient que par l'etiquette, sans etre nommees.
+    try:
+        identites = _pages(
+            lambda **k: controleur.list_workload_identities(**k),
+            "workloadIdentities",
+            jeton="nextToken",
+        )
+    except Exception:  # noqa: BLE001 - API absente d'une region ou d'une version
+        identites = iter(())
+    for identite in identites:
+        nom = identite.get("name", "")
+        if not nom.startswith(PREFIXE_RUNTIME):
+            continue
+        ajouter(
+            f"agentcore:identite/{nom.rsplit('-', 1)[0]}",
+            "identite de charge de travail, creee par AgentCore",
+        )
 
     # --- Athena : groupes de travail -------------------------------
     athena = client("athena")
