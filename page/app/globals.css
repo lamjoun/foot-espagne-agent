@@ -227,6 +227,66 @@ pre {
   font-style: italic;
 }
 
+/* L'ecran de connexion : la meme largeur que la discussion, pour que la
+   page ne change pas de forme une fois connecte. */
+.connexion {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+.connexion h1 {
+  margin-bottom: 0.6rem;
+}
+
+.connexion p {
+  color: var(--discret);
+  line-height: 1.6;
+  margin-bottom: 1.2rem;
+}
+
+.connexion [role="alert"] {
+  color: var(--alerte);
+}
+
+.connexion button,
+.barre-session button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 0.55rem 1.1rem;
+}
+
+.connexion button {
+  background: var(--accent, #1b5e3a);
+  color: #fff;
+  border: none;
+  font-weight: 600;
+}
+
+/* La deconnexion est discrete et a droite : c'est un geste rare, qui ne
+   doit pas disputer la place a la question qu'on vient poser. */
+.barre-session {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0.6rem 1.25rem 0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.barre-session button {
+  background: transparent;
+  color: var(--discret);
+  border: 1px solid #d8d8d8;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.barre-session button:hover {
+  color: inherit;
+  border-color: #9a9a9a;
+}
+
 .panne {
   color: var(--alerte);
   background: #fff4f3;
