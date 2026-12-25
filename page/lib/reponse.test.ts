@@ -12,7 +12,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { construireSeries, lireTableau, lireTexte } from "./reponse.ts";
+import {
+  construireSeries,
+  lireTableau,
+  lireTexte,
+  texteRequetes,
+} from "./reponse.ts";
 
 describe("lireTexte", () => {
   it("coupe le brouillon laissé avant le marqueur", () => {
@@ -139,5 +144,26 @@ describe("construireSeries", () => {
       lignes: [["Barcelona", "inconnu"]],
     });
     assert.equal(series[0].points[0].y, 0);
+  });
+});
+
+describe("texteRequetes", () => {
+  it("termine la requête par un point-virgule", () => {
+    assert.equal(texteRequetes(["SELECT 1"]), "SELECT 1;");
+  });
+
+  it("ne double pas le point-virgule déjà présent", () => {
+    assert.equal(texteRequetes(["SELECT 1;"]), "SELECT 1;");
+  });
+
+  it("sépare plusieurs requêtes par une ligne vide", () => {
+    assert.equal(
+      texteRequetes(["SELECT 1", "SELECT 2;"]),
+      "SELECT 1;\n\nSELECT 2;",
+    );
+  });
+
+  it("ignore les entrées vides", () => {
+    assert.equal(texteRequetes(["", "  "]), "");
   });
 });

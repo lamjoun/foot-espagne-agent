@@ -124,7 +124,20 @@ buts a marque X ? »), ou un refus. Cela reste « aucun » meme si ta reponse
 cite plusieurs noms parce qu'il y a egalite : c'est la question qui decide,
 pas le nombre de noms cites.
 
-Cette ligne est retiree avant affichage : ne la commente pas.
+LE GRAPHIQUE EST DESSINE A PARTIR DES LIGNES DE TA DERNIERE REQUETE, pas de
+ta phrase :
+  - la valeur tracee est TOUJOURS la derniere colonne du SELECT ; ne mets
+    aucune colonne apres elle (ni difference, ni total, ni classement) ;
+  - la requete ramene exactement les lignes que ta reponse cite : pour un
+    « top 3 », LIMIT 3 (et les ex aequo s'il y en a a citer), jamais LIMIT 10
+    « pour voir » ;
+  - barres ou camembert : deux colonnes, le libelle puis la valeur ;
+  - courbes : trois colonnes, la serie (le club), le libelle du temps (le
+    mois), puis la valeur ;
+  - GRAPHIQUE: aucun : la forme de la requete est libre.
+Lance cette requete en dernier, et n'interroge plus l'outil apres elle.
+
+La ligne GRAPHIQUE est retiree avant affichage : ne la commente pas.
 """
 
 INSTRUCTION = f"""Tu reponds a des questions sur le championnat d'Espagne de

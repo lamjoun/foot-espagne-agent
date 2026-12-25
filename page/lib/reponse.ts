@@ -123,6 +123,18 @@ export function construireSeries(tableau: Tableau | null): Serie[] {
   ];
 }
 
+/**
+ * Le texte copié par le bouton « Copier » : toutes les requêtes d'un tour,
+ * séparées par une ligne vide, chacune terminée par un point-virgule.
+ */
+export function texteRequetes(requetes: string[]): string {
+  return requetes
+    .map((requete) => requete.trim())
+    .filter(Boolean)
+    .map((requete) => (requete.endsWith(";") ? requete : `${requete};`))
+    .join("\n\n");
+}
+
 /** « 2025-08-01 00:00:00 » devient « août 2025 » : plus lisible sur un axe. */
 function abreger(valeur: string): string {
   const date = valeur?.match(/^(\d{4})-(\d{2})/);

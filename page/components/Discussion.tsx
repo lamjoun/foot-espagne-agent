@@ -17,15 +17,17 @@
  */
 
 import { useCopilotChatInternal } from "@copilotkit/react-core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import type { Moteur } from "@/app/page";
 
 import { Graphique } from "@/components/Graphique";
+import { formaterCompteur, libelleMoteur, lireEtat, type EtatPlafond } from "@/lib/etat";
 import {
   construireSeries,
   lireTableau,
   lireTexte,
+  texteRequetes,
   type Serie,
   type TypeGraphique,
 } from "@/lib/reponse";
@@ -66,19 +68,44 @@ const MOTEURS: { cle: Moteur; libelle: string; detail: string }[] = [
 export function Discussion({
   moteur,
   choisirMoteur,
+  recommencer,
+  fil,
 }: {
   moteur: Moteur;
   choisirMoteur: (moteur: Moteur) => void;
+  recommencer: () => void;
+  fil: number;
 }) {
   const { messages, sendMessage, isLoading } = useCopilotChatInternal();
   const [saisie, setSaisie] = useState("");
   const [panne, setPanne] = useState<string | null>(null);
+  const [etat, setEtat] = useState<EtatPlafond | null>(null);
+  const [annonce, setAnnonce] = useState(
+    fil > 0 ? "Nouvelle discussion. Pose ta question." : "",
+  );
   const bas = useRef<HTMLDivElement>(null);
+  const saisieRef = useRef<HTMLInputElement>(null);
 
   const tours = useMemo(
     () => assembler(messages as unknown as MessageBrut[]),
     [messages],
   );
+
+  /** Relit le compteur et le moteur SQL déclarés par le serveur. */
+  const rafraichir = useCallback(async () => {
+    try {
+      const reponse = await fetch("/api/plafond", { cache: "no-store" });
+      if (!reponse.ok) return;
+      const lu = lireEtat(await reponse.json());
+      if (lu) setEtat(lu);
+    } catch {
+      // Le compteur est une commodité : son absence ne bloque pas la question.
+    }
+  }, []);
+
+  useEffect(() => {
+    void rafraichir();
+  }, [rafraichir]);
 
   useEffect(() => {
     bas.current?.scrollIntoView({ behavior: "smooth" });
@@ -104,13 +131,20 @@ export function Discussion({
     }
     if (!travailEnCours.current) return;
     travailEnCours.current = false;
-    if (dernier && !dernier.texte) setPanne(PANNE);
-  }, [isLoading, dernier]);
+    if (dernier && !dernier.texte) {
+      setPanne(PANNE);
+    } else if (dernier) {
+      // Annoncé une seule fois, à la fin : pas le flux mot à mot.
+      setAnnonce(dernier.texte);
+    }
+    void rafraichir();
+    // Le champ est désactivé pendant l'appel : le navigateur lui a retiré le
+    // focus. On le lui rend, pour enchaîner ou corriger au clavier.
+    saisieRef.current?.focus();
+  }, [isLoading, dernier, rafraichir]);
 
   async function envoyer(question: string) {
     if (!question.trim() || isLoading) return;
-    setSaisie("");
-    setPanne(null);
 
     // Le relais refuse la question au-delà du plafond, mais la bibliothèque
     // cliente avale ce refus sans rien dire : le fil resterait muet. On
@@ -118,10 +152,16 @@ export function Discussion({
     // serveur ; ceci ne sert qu'à expliquer.
     const refus = await plafondAtteint();
     if (refus) {
+      // La question tapée reste dans le champ : elle n'a pas été consommée.
       setPanne(refus);
+      void rafraichir();
+      saisieRef.current?.focus();
       return;
     }
 
+    setSaisie("");
+    setPanne(null);
+    setAnnonce("");
     try {
       await sendMessage({
         id: crypto.randomUUID(),
@@ -133,42 +173,73 @@ export function Discussion({
       // serveur ; l'utilisateur, lui, voit une phrase.
       console.error(erreur);
       setPanne(PANNE);
+      void rafraichir();
     }
   }
+
+  const moteurSql = etat?.moteur ?? libelleMoteur(undefined);
 
   return (
     <main className="page">
       <header>
-        <h1>Championnat d&apos;Espagne 2025-26</h1>
+        <div className="entete">
+          <h1>Championnat d&apos;Espagne 2025-26</h1>
+          <button
+            type="button"
+            className="recommencer"
+            onClick={recommencer}
+            disabled={isLoading}
+            title="Efface la discussion et repart de zéro"
+          >
+            Recommencer
+          </button>
+        </div>
         <p className="sous-titre">
           Pose ta question en français. La réponse vient des données de la
           saison, pas de la mémoire du modèle.
         </p>
 
-        <fieldset className="moteurs" disabled={isLoading}>
-          <legend>Modèle</legend>
-          {MOTEURS.map((choix) => (
-            <label key={choix.cle} title={choix.detail}>
-              <input
-                type="radio"
-                name="moteur"
-                value={choix.cle}
-                checked={moteur === choix.cle}
-                onChange={() => choisirMoteur(choix.cle)}
-              />
-              {choix.libelle}
-            </label>
-          ))}
-        </fieldset>
+        <div className="reglages">
+          <fieldset className="moteurs" disabled={isLoading}>
+            <legend>Modèle</legend>
+            {MOTEURS.map((choix) => (
+              <label key={choix.cle} title={choix.detail}>
+                <input
+                  type="radio"
+                  name="moteur"
+                  value={choix.cle}
+                  checked={moteur === choix.cle}
+                  onChange={() => choisirMoteur(choix.cle)}
+                />
+                {choix.libelle}
+                <span className="moteur-detail">{choix.detail}</span>
+              </label>
+            ))}
+          </fieldset>
+
+          {etat && (
+            <p
+              className={etat.restantes === 0 ? "compteur epuise" : "compteur"}
+            >
+              {formaterCompteur(etat.restantes, etat.plafond)}
+            </p>
+          )}
+        </div>
+
+        <p className="note">
+          Recharger la page ou changer de modèle repart d&apos;une discussion
+          vide ; une discussion laissée de côté 20 minutes est oubliée.
+        </p>
       </header>
 
-      <section className="fil">
+      <section className="fil" aria-label="Discussion">
         {tours.length === 0 && !isLoading && (
           <div className="exemples">
             <p>Par exemple :</p>
             {EXEMPLES.map((exemple) => (
               <button
                 key={exemple}
+                type="button"
                 className="exemple"
                 onClick={() => void envoyer(exemple)}
               >
@@ -185,12 +256,25 @@ export function Discussion({
             {tour.graphique && (
               <Graphique type={tour.graphique} series={tour.series} />
             )}
-            {tour.requetes.length > 0 && <Requetes requetes={tour.requetes} />}
+            {tour.requetes.length > 0 && (
+              <Requetes requetes={tour.requetes} moteur={moteurSql} />
+            )}
           </article>
         ))}
 
-        {isLoading && <p className="attente">Je consulte les données…</p>}
-        {panne && <p className="panne">{panne}</p>}
+        {isLoading && (
+          <p className="attente" role="status">
+            Je consulte les données…
+          </p>
+        )}
+        {panne && (
+          <p className="panne" role="alert">
+            {panne}
+          </p>
+        )}
+        <p className="sr-only" role="status" aria-live="polite">
+          {annonce}
+        </p>
         <div ref={bas} />
       </section>
 
@@ -202,6 +286,8 @@ export function Discussion({
         }}
       >
         <input
+          ref={saisieRef}
+          aria-label="Ta question"
           value={saisie}
           onChange={(e) => setSaisie(e.target.value)}
           placeholder="Combien de buts a marqué Mbappé ?"
@@ -226,7 +312,7 @@ const PANNE =
  */
 async function plafondAtteint(): Promise<string | null> {
   try {
-    const reponse = await fetch("/api/plafond");
+    const reponse = await fetch("/api/plafond", { cache: "no-store" });
     if (!reponse.ok) return null;
     const verdict = await reponse.json();
     if (verdict?.autorise === false) {
@@ -241,21 +327,76 @@ async function plafondAtteint(): Promise<string | null> {
   return null;
 }
 
-/** Écart E7 : la requête utilisée doit être consultable. */
-function Requetes({ requetes }: { requetes: string[] }) {
+/**
+ * Écart E7 : la requête utilisée doit être consultable, copiable, et le
+ * moteur qui l'a exécutée affiché. Le moteur vient du serveur (`/api/plafond`).
+ */
+function Requetes({
+  requetes,
+  moteur,
+}: {
+  requetes: string[];
+  moteur: string;
+}) {
   const [ouvert, setOuvert] = useState(false);
+  const [copie, setCopie] = useState<"repos" | "copie" | "echec">("repos");
+  const zone = useId();
+
+  useEffect(() => {
+    if (copie === "repos") return;
+    const minuterie = setTimeout(() => setCopie("repos"), 2500);
+    return () => clearTimeout(minuterie);
+  }, [copie]);
+
+  async function copier() {
+    try {
+      await navigator.clipboard.writeText(texteRequetes(requetes));
+      setCopie("copie");
+    } catch {
+      setCopie("echec");
+    }
+  }
+
   return (
     <div className="sql">
-      <button className="lien" onClick={() => setOuvert(!ouvert)}>
-        {ouvert ? "Masquer" : "Voir"} la requête SQL
-        {requetes.length > 1 ? ` (${requetes.length})` : ""}
-      </button>
-      {ouvert &&
-        requetes.map((sql, i) => (
+      <div className="sql-barre">
+        <button
+          type="button"
+          className="lien"
+          aria-expanded={ouvert}
+          aria-controls={zone}
+          onClick={() => setOuvert(!ouvert)}
+        >
+          {ouvert ? "Masquer" : "Voir"} la requête SQL
+          {requetes.length > 1 ? ` (${requetes.length})` : ""}
+        </button>
+        <span className="sql-moteur" title="Moteur de données interrogé">
+          Moteur : {moteur}
+        </span>
+        {ouvert && (
+          <button type="button" className="copier" onClick={() => void copier()}>
+            {copie === "copie"
+              ? "Copié"
+              : copie === "echec"
+                ? "Copie impossible"
+                : "Copier"}
+          </button>
+        )}
+      </div>
+      <div id={zone} className="sql-detail" hidden={!ouvert}>
+        {requetes.map((sql, i) => (
           <pre key={i}>
             <code>{sql}</code>
           </pre>
         ))}
+      </div>
+      <span className="sr-only" role="status">
+        {copie === "copie"
+          ? "Requête copiée dans le presse-papiers."
+          : copie === "echec"
+            ? "La copie automatique n'a pas fonctionné ; sélectionne la requête à la main."
+            : ""}
+      </span>
     </div>
   );
 }
