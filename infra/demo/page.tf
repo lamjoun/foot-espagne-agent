@@ -139,21 +139,15 @@ resource "aws_lambda_function_url" "page" {
 }
 
 # Une URL de fonction publique exige lambda:InvokeFunctionUrl avec
-# FunctionUrlAuthType NONE. La permission lambda:InvokeFunction est ajoutee
-# elle aussi, comme le demande AWS pour les URL de fonction.
+# FunctionUrlAuthType NONE. Et celle-la seulement : une seconde permission
+# lambda:InvokeFunction avait ete ajoutee ici, dans l'idee qu'AWS l'exigeait
+# aussi. L'API la refuse — « FunctionUrlAuthType is only supported for
+# lambda:InvokeFunctionUrl action » — et elle ne servait a rien : l'appel
+# passe par l'URL, donc par InvokeFunctionUrl, jamais par InvokeFunction.
 resource "aws_lambda_permission" "page_url" {
   statement_id           = "url-publique-page"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.page.function_name
   principal              = "*"
   function_url_auth_type = "NONE"
-}
-
-resource "aws_lambda_permission" "page_url_invoke" {
-  statement_id             = "url-publique-page-invocation"
-  action                   = "lambda:InvokeFunction"
-  function_name            = aws_lambda_function.page.function_name
-  principal                = "*"
-  function_url_auth_type   = "NONE"
-  invoked_via_function_url = true
 }
