@@ -94,8 +94,24 @@ function magasinS3(nom: string): Magasin {
     },
 
     async ecrire(cle, utilisees, etag) {
+      // Le corps part en octets, avec sa longueur annoncée, et non en
+      // chaîne de caractères.
+      //
+      // Constaté le 25/12/2026, et seulement sur AWS : S3 refusait l'écriture
+      // par « NotImplemented — A header you provided implies functionality
+      // that is not implemented », en nommant l'en-tête « Transfer-Encoding ».
+      // Autrement dit, le corps lui arrivait découpé en morceaux, ce que S3
+      // n'accepte pas pour un PUT. Le même appel passait depuis le poste :
+      // c'est le fetch instrumenté de Next qui reconstruit la requête à
+      // partir de son flux, et perd au passage la longueur du corps — faute
+      // de quoi un client HTTP n'a d'autre choix que de découper.
+      const octets = new TextEncoder().encode(
+        JSON.stringify({ utilisees, maj: new Date().toISOString() }),
+      );
+
       const entetes: Record<string, string> = {
         "content-type": "application/json",
+        "content-length": String(octets.byteLength),
       };
       // Le verrou optimiste lui-même : S3 refuse l'écriture si l'objet a
       // changé depuis notre lecture.
@@ -105,10 +121,7 @@ function magasinS3(nom: string): Magasin {
       const reponse = await client.fetch(adresse(cle), {
         method: "PUT",
         headers: entetes,
-        body: JSON.stringify({
-          utilisees,
-          maj: new Date().toISOString(),
-        }),
+        body: octets,
       });
       if (reponse.status === 412) return false;
       if (!reponse.ok) {
