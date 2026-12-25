@@ -139,21 +139,27 @@ data "aws_iam_policy_document" "droits_livraison" {
     ]
   }
 
-  # La premiere utilisation d'AgentCore sur un compte cree un « role lie au
+  # La premiere utilisation d'AgentCore sur un compte cree des « roles lies au
   # service », qu'AWS gere lui-meme. Sans ce droit, la creation du runtime
-  # echoue sur « Failed creating service linked role », sans dire lequel.
-  # La condition limite ce pouvoir au seul service AgentCore : il ne permet
-  # pas de fabriquer le role lie d'un autre service.
+  # echoue sur « Failed creating service linked role » — message qui ne dit ni
+  # lequel ni pourquoi. Le nom se lit dans CloudTrail, region us-east-1 :
+  #
+  #   runtime-identity.bedrock-agentcore.amazonaws.com
+  #     -> AWSServiceRoleForBedrockAgentCoreRuntimeIdentity
+  #
+  # AgentCore se decompose en sous-services, chacun avec son propre principal.
+  # D'ou le motif : il couvre la famille, et elle seule. La condition empeche
+  # de fabriquer le role lie d'un service etranger au projet.
   statement {
-    sid       = "RoleLieAuServiceAgentCore"
+    sid       = "RolesLiesAuxServicesAgentCore"
     effect    = "Allow"
     actions   = ["iam:CreateServiceLinkedRole"]
-    resources = ["arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/aws-service-role/bedrock-agentcore.amazonaws.com/*"]
+    resources = ["arn:${data.aws_partition.ici.partition}:iam::${data.aws_caller_identity.moi.account_id}:role/aws-service-role/*bedrock-agentcore.amazonaws.com/*"]
 
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "iam:AWSServiceName"
-      values   = ["bedrock-agentcore.amazonaws.com"]
+      values   = ["*bedrock-agentcore.amazonaws.com"]
     }
   }
 
