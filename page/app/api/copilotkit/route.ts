@@ -33,16 +33,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { controler, refuse } from "@/lib/garde";
+import { lireArnAgent } from "@/lib/parametres";
 import { compter } from "@/lib/plafond";
 
 const ADRESSE_AGENT =
   process.env.AGENT_URL ?? "http://127.0.0.1:8080/invocations";
 
 const REGION = process.env.AWS_REGION ?? "eu-west-3";
-const ARN_AGENTCORE = (process.env.AGENTCORE_ARN ?? "").trim();
 const QUALIFICATEUR = (process.env.AGENTCORE_QUALIFIER ?? "").trim();
 const MODE_AUTH = process.env.AGENTCORE_AUTH ?? "sigv4";
-const EN_AGENTCORE = ARN_AGENTCORE !== "";
 
 const ENTETE_MODELE = "X-Amzn-Bedrock-AgentCore-Runtime-Custom-Modele";
 const ENTETE_SESSION = "X-Amzn-Bedrock-AgentCore-Runtime-Session-Id";
@@ -59,10 +58,10 @@ const MODELES = (process.env.MODELES_PAGE ?? "api,bedrock")
   .filter((cle) => /^[a-z0-9_]+$/i.test(cle));
 
 /** L'URL d'invocation d'un runtime AgentCore (l'ARN est encodé). */
-function urlAgentCore(): string {
+function urlAgentCore(arn: string): string {
   const base =
     `https://bedrock-agentcore.${REGION}.amazonaws.com/runtimes/` +
-    `${encodeURIComponent(ARN_AGENTCORE)}/invocations`;
+    `${encodeURIComponent(arn)}/invocations`;
   return QUALIFICATEUR
     ? `${base}?qualifier=${encodeURIComponent(QUALIFICATEUR)}`
     : base;
@@ -93,8 +92,8 @@ function lireThreadId(corps: BodyInit | null | undefined): string {
 
 let signeur: AwsClient | null = null;
 
-function agentPour(cle: string, jeton?: string): HttpAgent {
-  if (!EN_AGENTCORE) {
+function agentPour(cle: string, arn: string, jeton?: string): HttpAgent {
+  if (!arn) {
     // En local, la clé désigne directement le chemin du serveur.
     return new HttpAgent({ url: `${ADRESSE_AGENT}/${cle}` });
   }
@@ -103,7 +102,7 @@ function agentPour(cle: string, jeton?: string): HttpAgent {
   if (jeton) entetes.Authorization = jeton;
 
   return new HttpAgent({
-    url: urlAgentCore(),
+    url: urlAgentCore(arn),
     headers: entetes,
     fetch: async (url, init) => {
       const entetesRequete = new Headers(init.headers);
@@ -130,11 +129,11 @@ function agentPour(cle: string, jeton?: string): HttpAgent {
   });
 }
 
-function execution(jeton?: string): CopilotRuntime {
+function execution(arn: string, jeton?: string): CopilotRuntime {
   return new CopilotRuntime({
     agents: Object.fromEntries(
       // Le nom est repris tel quel par la page, dans <CopilotKit agent="...">.
-      MODELES.map((cle) => [cle, agentPour(cle, jeton)]),
+      MODELES.map((cle) => [cle, agentPour(cle, arn, jeton)]),
     ),
   });
 }
@@ -177,7 +176,10 @@ export const POST = async (requete: NextRequest) => {
       { status: 401 },
     );
   }
-  if (MODE_AUTH === "jeton" && EN_AGENTCORE && !jeton) {
+  // L'ARN vient de SSM sur AWS, de l'environnement en local, et reste vide
+  // quand l'agent tourne sur le poste (voir lib/parametres.ts).
+  const arn = await lireArnAgent();
+  if (MODE_AUTH === "jeton" && arn && !jeton) {
     return NextResponse.json(
       { error: "Connexion requise pour poser une question." },
       { status: 401 },
@@ -198,7 +200,7 @@ export const POST = async (requete: NextRequest) => {
     }
 
     const { handleRequest } = copilotRuntimeNextJSAppRouterEndpoint({
-      runtime: execution(jeton),
+      runtime: execution(arn, jeton),
       serviceAdapter: new ExperimentalEmptyAdapter(),
       endpoint: "/api/copilotkit",
     });

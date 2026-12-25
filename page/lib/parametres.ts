@@ -28,6 +28,7 @@ let cache: { valeur: Cognito | null; expire: number } | null = null;
 /** Oublie la configuration retenue : pour les tests, et après une bascule. */
 export function oublierLaConfig(): void {
   cache = null;
+  cacheArn = null;
 }
 
 async function lireParametre(
@@ -50,6 +51,54 @@ async function lireParametre(
   const corps = (await reponse.json()) as { Parameter?: { Value?: string } };
   const valeur = corps.Parameter?.Value;
   return typeof valeur === "string" && valeur.trim() ? valeur.trim() : null;
+}
+
+let cacheArn: { valeur: string; expire: number } | null = null;
+
+/**
+ * L'ARN du runtime AgentCore, lu dans SSM, ou pris dans l'environnement.
+ *
+ * Même raison que pour Cognito, et c'est le même cycle vu de l'autre bout :
+ * le runtime doit nommer le client Cognito (AgentCore refuse un autoriseur
+ * JWT sans `allowedClients`), ce client déclare l'adresse de retour -
+ * l'URL de la Lambda - et la Lambda connaissait l'ARN du runtime. SSM
+ * tranche la boucle.
+ *
+ * L'environnement reste consulté en premier : la démo locale et les tests
+ * n'ont pas de SSM, et une chaîne vide y signifie toujours « pas d'AWS,
+ * l'agent tourne sur le poste ».
+ */
+export async function lireArnAgent(
+  options: {
+    env?: Record<string, string | undefined>;
+    maintenant?: number;
+  } = {},
+): Promise<string> {
+  const env = options.env ?? process.env;
+  const direct = (env.AGENTCORE_ARN ?? "").trim();
+  if (direct) return direct;
+
+  const maintenant = options.maintenant ?? Date.now();
+  if (cacheArn && cacheArn.expire > maintenant) return cacheArn.valeur;
+
+  const prefixe = (env.SSM_PREFIXE ?? "").trim().replace(/\/+$/, "");
+  if (!prefixe) return "";
+
+  const region = env.AWS_REGION ?? "eu-west-3";
+  const client = new AwsClient({
+    accessKeyId: env.AWS_ACCESS_KEY_ID ?? "",
+    secretAccessKey: env.AWS_SECRET_ACCESS_KEY ?? "",
+    sessionToken: env.AWS_SESSION_TOKEN,
+    service: "ssm",
+    region,
+  });
+
+  const valeur =
+    (await lireParametre(client, region, `${prefixe}/agentcore-arn`)) ?? "";
+  // Un echec n'est pas mis en cache : retenir « pas d'agent » ferait
+  // repondre la page comme en local, sur un serveur qui n'existe pas.
+  if (valeur) cacheArn = { valeur, expire: maintenant + DUREE_CACHE_MS };
+  return valeur;
 }
 
 /**

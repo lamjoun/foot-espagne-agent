@@ -210,17 +210,29 @@ resource "aws_bedrockagentcore_agent_runtime" "agent" {
 
     content {
       custom_jwt_authorizer {
-        # Sans allowed_clients : le nommer ferait dependre le runtime du
-        # client Cognito, qui depend de l'URL de la page, qui depend de la
-        # Lambda, elle-meme cliente du runtime (cycle). Le pool n'a qu'un
-        # client public et l'inscription est fermee : verifier la signature
-        # et l'emetteur par l'URL de decouverte suffit.
-        discovery_url = "https://cognito-idp.${local.region}.amazonaws.com/${aws_cognito_user_pool.page[0].id}/.well-known/openid-configuration"
+        # allowed_clients n'est pas facultatif : AgentCore refuse un
+        # autoriseur JWT sans au moins un client, une audience, un scope ou
+        # une revendication (constate le 25/12/2026). Le nommer ferait
+        # dependre le runtime du client Cognito, qui declare l'URL de la
+        # page, qui depend de la Lambda - laquelle ne connait plus l'ARN du
+        # runtime depuis qu'il passe par SSM. La boucle est donc ouverte.
+        discovery_url   = "https://cognito-idp.${local.region}.amazonaws.com/${aws_cognito_user_pool.page[0].id}/.well-known/openid-configuration"
+        allowed_clients = [aws_cognito_user_pool_client.page[0].id]
       }
     }
   }
 
   depends_on = [aws_iam_role_policy.agent]
+}
+
+# L'adresse du runtime, lue par la page a l'execution plutot que posee dans
+# son environnement : c'est ce detour qui ouvre le cycle decrit plus haut.
+# Rien de secret, l'appel reste signe ou porteur d'un jeton.
+resource "aws_ssm_parameter" "agentcore_arn" {
+  name        = "${local.prefixe_ssm}/agentcore-arn"
+  description = "ARN du runtime AgentCore, lu par la page a chaque demarrage."
+  type        = "String"
+  value       = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
 }
 
 # Pas de point d'entree a nous : la page passe par DEFAULT.

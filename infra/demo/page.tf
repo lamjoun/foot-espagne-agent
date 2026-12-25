@@ -57,9 +57,14 @@ resource "aws_iam_role_policy" "page" {
         Sid    = "InvoquerLAgent"
         Effect = "Allow"
         Action = ["bedrock-agentcore:InvokeAgentRuntime"]
+        # Ecrit en clair, sans referencer le runtime : la policy precede la
+        # Lambda (depends_on), qui precede son URL, que le client Cognito
+        # declare, et que le runtime doit nommer - citer l'ARN ici refermait
+        # la boucle. AgentCore ajoute un suffixe a notre nom, d'ou le joker ;
+        # il ne couvre que nos propres runtimes, dans notre compte.
         Resource = [
-          aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn,
-          local.point_entree_defaut,
+          "arn:${local.partition}:bedrock-agentcore:${local.region}:${local.compte}:runtime/foot_espagne_agent-*",
+          "arn:${local.partition}:bedrock-agentcore:${local.region}:${local.compte}:runtime/foot_espagne_agent-*/runtime-endpoint/*",
         ]
       },
       {
@@ -80,10 +85,15 @@ resource "aws_iam_role_policy" "page" {
         # Phase 2 : la page lit dans SSM l'identifiant du pool, du client et
         # l'adresse du domaine. En phase 1 les parametres n'existent pas :
         # /api/config repond simplement { "cognito": null }.
-        Sid      = "LireLaConfigurationCognito"
-        Effect   = "Allow"
-        Action   = ["ssm:GetParameter"]
-        Resource = [for suffixe in local.cognito_parametres : "arn:${local.partition}:ssm:${local.region}:${local.compte}:parameter${local.prefixe_ssm}/page-cognito-${suffixe}"]
+        Sid    = "LireLaConfigurationCognito"
+        Effect = "Allow"
+        Action = ["ssm:GetParameter"]
+        Resource = concat(
+          [for suffixe in local.cognito_parametres : "arn:${local.partition}:ssm:${local.region}:${local.compte}:parameter${local.prefixe_ssm}/page-cognito-${suffixe}"],
+          # L'adresse du runtime, que la page ne recoit plus par son
+          # environnement : sans ce droit, elle croirait l'agent local.
+          ["arn:${local.partition}:ssm:${local.region}:${local.compte}:parameter${local.prefixe_ssm}/agentcore-arn"],
+        )
       },
     ]
   })
@@ -115,7 +125,10 @@ resource "aws_lambda_function" "page" {
       # La page ne connait que l'ARN du runtime et le nom du point d'entree ;
       # le modele choisi a l'ecran voyage dans un en-tete (request header
       # allowlist cote AgentCore), jamais dans l'URL.
-      AGENTCORE_ARN = aws_bedrockagentcore_agent_runtime.agent.agent_runtime_arn
+      # L'ARN du runtime est dans SSM, pas ici : le poser dans
+      # l'environnement rendrait la Lambda dependante du runtime, qui doit
+      # nommer le client Cognito, lequel declare l'URL de cette meme
+      # Lambda. Terraform refusait le cycle, a juste titre.
       # DEFAULT suit toujours la derniere version du runtime : aucun point
       # d'entree a nous, donc aucune republication a attendre (voir agent.tf).
       AGENTCORE_QUALIFIER = "DEFAULT"
