@@ -240,6 +240,36 @@ def test_collecter_nomme_et_etiquette() -> None:
     assert len([e for e in entrees if e.cle.startswith("agentcore:runtime/")]) == 1
 
 
+def test_regions_actives_ignore_la_region_du_projet_et_les_non_activees() -> None:
+    client = _FauxClient("ec2", {"describe_regions": [{"Regions": [
+        {"RegionName": "eu-west-3"},
+        {"RegionName": "us-east-1"},
+        {"RegionName": "ap-east-1", "OptInStatus": "not-opted-in"},
+        {"RegionName": "eu-west-1", "OptInStatus": "opt-in-not-required"},
+    ]}]})
+    assert inventaire_aws.regions_actives(lambda service, **_: client) == ["eu-west-1", "us-east-1"]
+
+
+def test_collecter_autres_regions_signale_l_inattendu_et_tait_le_global() -> None:
+    connu = "arn:aws:budgets::010438494406:budget/foot-espagne-alerte"
+    egare = "arn:aws:s3:::foot-espagne-agent-donnees-ailleurs"
+    reponses = {
+        "us-east-1": [{"ResourceTagMappingList": [{"ResourceARN": connu}]}],
+        "eu-west-1": [{"ResourceTagMappingList": [{"ResourceARN": egare}]}],
+    }
+    clients = {r: _FauxClient("resourcegroupstaggingapi", {"get_resources": p}) for r, p in reponses.items()}
+
+    def client(service: str, **kwargs):  # noqa: ANN003, ANN202
+        return clients[kwargs["region_name"]]
+
+    entrees = inventaire_aws.collecter_autres_regions(
+        client, ["us-east-1", "eu-west-1"], {"budgets:foot-espagne-alerte"}
+    )
+    # Le budget global, deja inventorie, ne ressort pas une seconde fois.
+    assert [e.cle for e in entrees] == [f"etiquette:{egare}"]
+    assert "eu-west-1" in entrees[0].description
+
+
 def test_controler_attendu() -> None:
     entrees = [
         inventaire_aws.Entree("s3:foot-espagne-etat-1a2b3c4d", "etat", True),

@@ -384,6 +384,62 @@ def collecter(
     return sorted(entrees.values(), key=lambda e: e.cle)
 
 
+def regions_actives(client: Callable[..., Any]) -> list[str]:
+    """Les regions activees sur le compte, hors celle deja balayee."""
+    ec2 = client("ec2")
+    regions = [
+        r["RegionName"]
+        for r in ec2.describe_regions(AllRegions=False).get("Regions", [])
+        if r.get("OptInStatus") != "not-opted-in"
+    ]
+    return sorted(r for r in regions if r != REGION)
+
+
+def collecter_autres_regions(
+    client: Callable[..., Any], regions: list[str], connues: set[str] | None = None
+) -> list[Entree]:
+    """Cherche l'etiquette du projet dans les autres regions.
+
+    Tout est cense vivre en eu-west-3 : ce balayage ne sert qu'a le prouver.
+    L'API d'etiquetage est regionale, d'ou un appel par region. On ne scrute
+    pas les noms ailleurs : une ressource creee par Terraform porte
+    l'etiquette, c'est la seule chose dont on ait besoin ici.
+
+    `connues` evite les doublons : les ressources globales (budget, OIDC)
+    repondent depuis us-east-1 alors qu'elles sont deja dans l'inventaire.
+    """
+    connues = connues or set()
+    trouvees: dict[str, Entree] = {}
+    for region in regions:
+        etiquetage = client("resourcegroupstaggingapi", region_name=region)
+        try:
+            ressources = list(
+                _pages(
+                    lambda **k: etiquetage.get_resources(
+                        TagFilters=[{"Key": "projet", "Values": [NOM]}], **k
+                    ),
+                    "ResourceTagMappingList",
+                    jeton="PaginationToken",
+                    parametre_jeton="PaginationToken",
+                )
+            )
+        except Exception:  # noqa: BLE001 - region injoignable ou droit manquant
+            continue
+        for ressource in ressources:
+            arn = ressource["ResourceARN"]
+            cle = cle_depuis_arn(arn)
+            if cle is not None and cle in connues:
+                continue
+            trouvees.setdefault(
+                f"etiquette:{arn}",
+                Entree(
+                    f"etiquette:{arn}",
+                    f"ressource etiquetee projet={NOM}, hors de {REGION} ({region})",
+                ),
+            )
+    return sorted(trouvees.values(), key=lambda e: e.cle)
+
+
 def controler(entrees: list[Entree], attendu: str | None) -> list[Entree]:
     """Rend les entrees qui contredisent l'attendu (vide si tout va bien).
 
@@ -406,6 +462,14 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="socle : seul le socle peut rester ; rien : plus rien ne doit rester.",
     )
+    parseur.add_argument(
+        "--toutes-regions",
+        action="store_true",
+        help=(
+            "cherche aussi l'etiquette du projet dans les autres regions "
+            "activees du compte (plus lent : un appel par region)."
+        ),
+    )
     args = parseur.parse_args(argv)
 
     try:
@@ -424,6 +488,13 @@ def main(argv: list[str] | None = None) -> int:
         return boto3.client(service, region_name=kwargs.pop("region_name", region), **kwargs)
 
     entrees = collecter(client, compte, partition=partition)
+    if args.toutes_regions:
+        autres = regions_actives(client)
+        print(f"Balayage des autres regions activees : {len(autres)}")
+        ailleurs = collecter_autres_regions(client, autres, {e.cle for e in entrees})
+        entrees = sorted(
+            {e.cle: e for e in entrees + ailleurs}.values(), key=lambda e: e.cle
+        )
 
     print(f"Inventaire du projet {NOM} (compte {compte}, {REGION})")
     for entree in entrees:
