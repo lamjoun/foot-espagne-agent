@@ -29,6 +29,14 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
 NOM = "foot-espagne-agent"
+
+# La region de la demo, en un seul endroit.
+#
+# Constate le 25/12/2026 : elle etait citee en clair a trois endroits et
+# nommee REGION a un quatrieme, ou elle n'existait pas — l'inventaire
+# s'arretait sur « NameError: name 'REGION' is not defined ». Le defaut ne
+# pouvait se voir qu'a l'execution, et aucun test ne lancait main().
+REGION = "eu-west-3"
 # Le socle (bootstrap) porte le prefixe court foot-espagne : foot-espagne-alerte,
 # foot-espagne-livraison, foot-espagne-etat-<hex> ; foot-espagne-agent est le
 # premier des noms foot-espagne-* (registre de l'agent, page, donnees).
@@ -133,7 +141,7 @@ def cle_depuis_arn(arn: str) -> str | None:
 def collecter(
     client: Callable[..., Any],
     compte: str,
-    region: str = "eu-west-3",
+    region: str = REGION,
     partition: str = "aws",
 ) -> list[Entree]:
     """Interroge AWS et rend l'inventaire trie par cle."""
@@ -383,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
 
     entrees = collecter(client, compte, partition=partition)
 
-    print(f"Inventaire du projet {NOM} (compte {compte}, eu-west-3)")
+    print(f"Inventaire du projet {NOM} (compte {compte}, {REGION})")
     for entree in entrees:
         marque = "socle      " if entree.socle else "application"
         print(f"  [{marque}] {entree.cle} - {entree.description}")
