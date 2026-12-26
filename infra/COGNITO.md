@@ -51,6 +51,17 @@ powershell -ExecutionPolicy Bypass -File docs\scripts\creer-utilisateur.ps1 -Lis
 powershell -ExecutionPolicy Bypass -File docs\scripts\creer-utilisateur.ps1 -Adresse quelquun@exemple.fr -Supprimer
 ```
 
+Le script de confort vit avec la documentation locale ; l'équivalent en CLI AWS, depuis un poste authentifié, est :
+
+```sh
+POOL=$(aws cognito-idp list-user-pools --max-results 60 \
+  --query "UserPools[?Name=='foot-espagne-agent-utilisateurs'].Id | [0]" --output text)
+aws cognito-idp admin-create-user \
+  --user-pool-id "$POOL" --username quelquun@exemple.fr \
+  --user-attributes Name=email,Value=quelquun@exemple.fr Name=email_verified,Value=true \
+  --desired-delivery-mediums EMAIL
+```
+
 Cognito envoie un mot de passe provisoire depuis `no-reply@verificationemail.com`
 (son envoi par défaut, non personnalisé — il finit souvent dans les
 indésirables). À la première connexion, la personne choisit le sien.
@@ -112,7 +123,9 @@ tienne.
 contrepartie assumée du § 1 : rien ne survit à une application qui n'existe
 plus, mais après chaque recréation **les comptes sont à refaire**. Pour une
 démonstration à quelques comptes, c'est le bon compromis ; il serait à
-revoir le jour où il y aurait de vrais utilisateurs.
+revoir le jour où il y aurait de vrais utilisateurs. Le cycle complet
+suppression → recréation a été rejoué de bout en bout le 26/12/2026 : pool
+et comptes sont bien partis avec l'application, puis ont été recréés.
 
 Les paramètres SSM `cle-api` et `modele-api`, eux, suivent une autre règle :
 un déploiement ne les touche pas, **seule une suppression les efface**.
